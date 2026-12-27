@@ -1,0 +1,6 @@
+{
+  "name": "SOFTIVANZA",
+  "description": "Buy ready-made software. Customize it to fit. A modern software marketplace for buying, selling, and customizing production-ready software.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
