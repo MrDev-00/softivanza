@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, Rocket } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Rocket, Upload } from 'lucide-react';
 import { ProductVisual } from '../components/ProductVisual';
 import { useStore } from '../context/StoreContext';
+import { isSafeHttpUrl, uploadListingCoverImage } from '../lib/firestoreService';
 import { VisualPreset } from '../types';
 
 const STEPS = ['Basic info', 'Technical', 'Pricing', 'Visual', 'Review'];
@@ -20,8 +21,19 @@ const PRESET_OPTIONS: { id: VisualPreset; label: string }[] = [
 const PLATFORM_OPTIONS = ['Web', 'Desktop', 'Mobile', 'CLI', 'Self-Hosted'] as const;
 
 export const UploadSoftwareView: React.FC = () => {
-  const { categories, addProduct, navigate, pushToast, switchRole } = useStore();
+  const {
+    categories,
+    addProduct,
+    navigate,
+    pushToast,
+    currentUser,
+    setAuthModalOpen,
+    isBackendConfigured,
+  } = useStore();
+
   const [step, setStep] = useState(0);
+  const [publishing, setPublishing] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
 
   const [name, setName] = useState('');
   const [tagline, setTagline] = useState('');
@@ -29,15 +41,14 @@ export const UploadSoftwareView: React.FC = () => {
   const [description, setDescription] = useState('');
 
   const [version, setVersion] = useState('1.0.0');
-  const [techInput, setTechInput] = useState('React, TypeScript, Node.js, PostgreSQL');
-  const [featuresInput, setFeaturesInput] = useState(
-    'Role-based access control\nClean modular TypeScript codebase\nDocker deployment ready'
-  );
-  const [platforms, setPlatforms] = useState<('Web' | 'Desktop' | 'Mobile' | 'CLI' | 'Self-Hosted')[]>(['Web', 'Self-Hosted']);
+  const [techInput, setTechInput] = useState('');
+  const [featuresInput, setFeaturesInput] = useState('');
+  const [demoUrl, setDemoUrl] = useState('');
+  const [platforms, setPlatforms] = useState<('Web' | 'Desktop' | 'Mobile' | 'CLI' | 'Self-Hosted')[]>(['Web']);
 
-  const [pricingType, setPricingType] = useState<'paid' | 'free'>('paid');
-  const [price, setPrice] = useState('79');
-  const [avgCustomDays, setAvgCustomDays] = useState('3–6 days');
+  const [pricingType, setPricingType] = useState<'paid' | 'free'>('free');
+  const [price, setPrice] = useState('49');
+  const [avgCustomDays, setAvgCustomDays] = useState('5–10 days');
 
   const [visualPreset, setVisualPreset] = useState<VisualPreset>('analytics-board');
   const [coverUrl, setCoverUrl] = useState('');
@@ -48,13 +59,40 @@ export const UploadSoftwareView: React.FC = () => {
     );
   };
 
+  const handleCoverFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!isBackendConfigured || !currentUser) {
+      pushToast('error', 'Sign in required', 'Connect Firebase and sign in to upload cover images to Storage.');
+      return;
+    }
+    setUploadingImage(true);
+    try {
+      const url = await uploadListingCoverImage(file, currentUser.uid);
+      setCoverUrl(url);
+      pushToast('success', 'Cover uploaded to Firebase Storage');
+    } catch (err) {
+      pushToast('error', 'Upload failed', err instanceof Error ? err.message : 'Paste an image URL instead.');
+    } finally {
+      setUploadingImage(false);
+    }
+  };
+
   const validateStep = (): boolean => {
-    if (step === 0 && (!name.trim() || !tagline.trim())) {
-      pushToast('error', 'Missing basic info', 'Enter a product name and short tagline to continue.');
+    if (step === 0 && (name.trim().length < 2 || tagline.trim().length < 4 || description.trim().length < 10)) {
+      pushToast('error', 'Complete basic info', 'Enter a name, tagline, and description (10+ characters).');
+      return false;
+    }
+    if (step === 1 && demoUrl.trim() && !isSafeHttpUrl(demoUrl)) {
+      pushToast('error', 'Invalid link', 'Demo/download URL must start with https:// or http://.');
       return false;
     }
     if (step === 2 && pricingType === 'paid' && (Number(price) <= 0 || Number.isNaN(Number(price)))) {
       pushToast('error', 'Enter a valid price', 'Switch to Free or enter a positive USD amount.');
+      return false;
+    }
+    if (step === 3 && coverUrl.trim() && !isSafeHttpUrl(coverUrl)) {
+      pushToast('error', 'Invalid image URL', 'Cover URL must start with https:// or http://.');
       return false;
     }
     return true;
@@ -65,44 +103,50 @@ export const UploadSoftwareView: React.FC = () => {
     setStep((s) => Math.min(STEPS.length - 1, s + 1));
   };
 
-  const handlePublish = () => {
-    if (!name.trim() || !tagline.trim()) {
+  const handlePublish = async () => {
+    if (!isBackendConfigured) {
+      pushToast('error', 'Backend not connected yet', 'Configure VITE_FIREBASE_* in .env to publish listings.');
+      return;
+    }
+    if (!currentUser) {
+      setAuthModalOpen(true);
+      return;
+    }
+    if (!name.trim() || !tagline.trim() || description.trim().length < 10) {
       setStep(0);
       pushToast('error', 'Complete required fields');
       return;
     }
-    const created = addProduct({
-      name: name.trim(),
-      tagline: tagline.trim(),
-      description:
-        description.trim() ||
-        `${name.trim()} is a production-ready ${category.toLowerCase()} tool built for rapid deployment and straightforward customization.`,
-      category,
-      price: pricingType === 'free' ? 0 : Math.round(Number(price)),
-      isFree: pricingType === 'free',
-      platform: platforms,
-      techStack: techInput
-        .split(',')
-        .map((t) => t.trim())
-        .filter(Boolean),
-      features: featuresInput
-        .split('\n')
-        .map((f) => f.trim())
-        .filter(Boolean),
-      sellerId: 'seller-1',
-      sellerName: 'Marcus Chen',
-      sellerTitle: 'Kinetix Studio',
-      sellerRating: 4.9,
-      version: version.trim() || '1.0.0',
-      coverImage: coverUrl.trim() || undefined,
-      visualPreset,
-      demoUrl: `https://demo.softivanza.local/${name.toLowerCase().replace(/\s+/g, '-')}`,
-      customizable: true,
-      avgCustomDays,
-    });
-
-    switchRole('seller', false);
-    navigate('detail', { productId: created.id });
+    setPublishing(true);
+    try {
+      const created = await addProduct({
+        name: name.trim(),
+        tagline: tagline.trim(),
+        description: description.trim(),
+        category,
+        price: pricingType === 'free' ? 0 : Math.round(Number(price)),
+        isFree: pricingType === 'free',
+        platform: platforms,
+        techStack: techInput
+          .split(',')
+          .map((t) => t.trim())
+          .filter(Boolean),
+        features: featuresInput
+          .split('\n')
+          .map((f) => f.trim())
+          .filter(Boolean),
+        version: version.trim() || '1.0.0',
+        coverImage: coverUrl.trim() || undefined,
+        visualPreset,
+        demoUrl: demoUrl.trim() || undefined,
+        avgCustomDays,
+      });
+      navigate('detail', { productId: created.id });
+    } catch (err) {
+      pushToast('error', 'Publish failed', err instanceof Error ? err.message : undefined);
+    } finally {
+      setPublishing(false);
+    }
   };
 
   return (
@@ -110,9 +154,28 @@ export const UploadSoftwareView: React.FC = () => {
       <div className="border-b border-white/[0.07] pb-6">
         <h1 className="text-3xl font-bold tracking-tight text-white">Upload Software</h1>
         <p className="mt-1.5 text-sm text-slate-400">
-          Publish a free or commercial listing in five steps. It appears immediately in the Marketplace and Seller Dashboard.
+          Publish a real listing directly to Firestore. Sign-in is required to create and manage your listings.
         </p>
       </div>
+
+      {!isBackendConfigured && (
+        <div className="mt-6 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-200">
+          Backend not connected yet — follow <span className="font-mono">FIREBASE_SETUP.md</span> to connect your free Firebase Spark project before publishing.
+        </div>
+      )}
+
+      {isBackendConfigured && !currentUser && (
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#795BFF]/30 bg-[#795BFF]/10 p-4 text-sm text-slate-200">
+          <span>Please sign in to publish a software listing under your creator profile.</span>
+          <button
+            type="button"
+            onClick={() => setAuthModalOpen(true)}
+            className="rounded-lg accent-gradient px-4 py-1.5 text-xs font-semibold text-white cursor-pointer"
+          >
+            Sign in / Create account
+          </button>
+        </div>
+      )}
 
       {/* Stepper */}
       <div className="mt-6 flex flex-wrap gap-2">
@@ -136,7 +199,6 @@ export const UploadSoftwareView: React.FC = () => {
       </div>
 
       <div className="mt-8 grid gap-8 lg:grid-cols-12">
-        {/* Form Wizard */}
         <div className="surface-card rounded-2xl p-6 sm:p-8 lg:col-span-7">
           {step === 0 && (
             <div className="space-y-4">
@@ -146,7 +208,7 @@ export const UploadSoftwareView: React.FC = () => {
                 <input
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. PulseMetrics SaaS Starter"
+                  placeholder="Enter your software title"
                   className="w-full rounded-xl border border-white/[0.09] bg-[#0D1019] px-3.5 py-2.5 text-sm text-white focus:border-[#795BFF] focus:outline-none"
                 />
               </div>
@@ -155,7 +217,7 @@ export const UploadSoftwareView: React.FC = () => {
                 <input
                   value={tagline}
                   onChange={(e) => setTagline(e.target.value)}
-                  placeholder="Concise summary of what problem it solves"
+                  placeholder="Concise summary of what your software does"
                   className="w-full rounded-xl border border-white/[0.09] bg-[#0D1019] px-3.5 py-2.5 text-sm text-white focus:border-[#795BFF] focus:outline-none"
                 />
               </div>
@@ -172,12 +234,12 @@ export const UploadSoftwareView: React.FC = () => {
                 </select>
               </div>
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-slate-300">Detailed description</label>
+                <label className="mb-1.5 block text-xs font-medium text-slate-300">Detailed description *</label>
                 <textarea
                   rows={4}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Explain architecture, target users, deployment setup, and how easy it is to customize..."
+                  placeholder="Describe architecture, features, requirements, and what can be customized..."
                   className="w-full rounded-xl border border-white/[0.09] bg-[#0D1019] p-3.5 text-sm text-white focus:border-[#795BFF] focus:outline-none"
                 />
               </div>
@@ -222,6 +284,7 @@ export const UploadSoftwareView: React.FC = () => {
                 <input
                   value={techInput}
                   onChange={(e) => setTechInput(e.target.value)}
+                  placeholder="React, TypeScript, Node.js, PostgreSQL"
                   className="w-full rounded-xl border border-white/[0.09] bg-[#0D1019] px-3.5 py-2.5 font-mono text-sm text-white focus:border-[#795BFF] focus:outline-none"
                 />
               </div>
@@ -231,7 +294,17 @@ export const UploadSoftwareView: React.FC = () => {
                   rows={4}
                   value={featuresInput}
                   onChange={(e) => setFeaturesInput(e.target.value)}
+                  placeholder="List one feature per line"
                   className="w-full rounded-xl border border-white/[0.09] bg-[#0D1019] p-3.5 text-sm text-white focus:border-[#795BFF] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-slate-300">Optional demo or download URL (https://)</label>
+                <input
+                  value={demoUrl}
+                  onChange={(e) => setDemoUrl(e.target.value)}
+                  placeholder="https://github.com/you/project or live preview URL"
+                  className="w-full rounded-xl border border-white/[0.09] bg-[#0D1019] px-3.5 py-2.5 text-sm text-white focus:border-[#795BFF] focus:outline-none"
                 />
               </div>
             </div>
@@ -241,7 +314,7 @@ export const UploadSoftwareView: React.FC = () => {
             <div className="space-y-5">
               <h2 className="text-lg font-semibold text-white">Pricing &amp; customization</h2>
               <div className="grid grid-cols-2 gap-3">
-                {(['paid', 'free'] as const).map((mode) => (
+                {(['free', 'paid'] as const).map((mode) => (
                   <button
                     key={mode}
                     type="button"
@@ -254,7 +327,7 @@ export const UploadSoftwareView: React.FC = () => {
                   >
                     <div className="text-sm font-semibold capitalize">{mode === 'free' ? 'Free / Open' : 'Paid License'}</div>
                     <div className="mt-1 text-xs opacity-80">
-                      {mode === 'free' ? 'Maximize downloads & custom leads' : 'Standard, Team & Extended tiers'}
+                      {mode === 'free' ? 'Available via your external link' : 'Listed price (checkout coming soon)'}
                     </div>
                   </button>
                 ))}
@@ -270,14 +343,14 @@ export const UploadSoftwareView: React.FC = () => {
                     onChange={(e) => setPrice(e.target.value)}
                     className="w-full rounded-xl border border-white/[0.09] bg-[#0D1019] px-3.5 py-2.5 font-mono text-sm text-white focus:border-[#795BFF] focus:outline-none"
                   />
-                  <p className="mt-1.5 text-xs text-slate-500">
-                    Team tier automatically calculates at 1.8× (${Math.round(Number(price || 0) * 1.8)}) and Extended at 2.9× (${Math.round(Number(price || 0) * 2.9)}).
+                  <p className="mt-1.5 text-xs text-amber-300/90">
+                    Online checkout is coming soon. Buyers can still bookmark your listing or submit customization requests.
                   </p>
                 </div>
               )}
 
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-slate-300">Typical customization turnaround</label>
+                <label className="mb-1.5 block text-xs font-medium text-slate-300">Estimated customization turnaround</label>
                 <select
                   value={avgCustomDays}
                   onChange={(e) => setAvgCustomDays(e.target.value)}
@@ -295,8 +368,38 @@ export const UploadSoftwareView: React.FC = () => {
           {step === 3 && (
             <div className="space-y-5">
               <h2 className="text-lg font-semibold text-white">Media &amp; cover visual</h2>
+
               <div>
-                <label className="mb-2 block text-xs font-medium text-slate-300">Choose a dark-mode UI cover preset</label>
+                <label className="mb-2 block text-xs font-medium text-slate-300">
+                  Upload cover image to Firebase Storage (max 5 MB PNG/JPG/WEBP)
+                </label>
+                <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-white/[0.18] bg-[#0D1019] px-4 py-5 text-xs text-slate-300 hover:border-[#795BFF]">
+                  <Upload className="h-4 w-4 text-[#9B87FF]" />
+                  <span>{uploadingImage ? 'Uploading image...' : 'Choose image file'}</span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    onChange={handleCoverFile}
+                    disabled={uploadingImage}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-slate-300">
+                  Or paste a cover image URL (https://)
+                </label>
+                <input
+                  value={coverUrl}
+                  onChange={(e) => setCoverUrl(e.target.value)}
+                  placeholder="Leave blank to use a built-in UI cover preset"
+                  className="w-full rounded-xl border border-white/[0.09] bg-[#0D1019] px-3.5 py-2.5 text-sm text-white focus:border-[#795BFF] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-2 block text-xs font-medium text-slate-300">Fallback UI cover preset</label>
                 <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                   {PRESET_OPTIONS.map((opt) => (
                     <button
@@ -314,16 +417,6 @@ export const UploadSoftwareView: React.FC = () => {
                   ))}
                 </div>
               </div>
-
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-slate-300">Optional custom cover image URL</label>
-                <input
-                  value={coverUrl}
-                  onChange={(e) => setCoverUrl(e.target.value)}
-                  placeholder="Leave blank to use the selected UI preset"
-                  className="w-full rounded-xl border border-white/[0.09] bg-[#0D1019] px-3.5 py-2.5 text-sm text-white focus:border-[#795BFF] focus:outline-none"
-                />
-              </div>
             </div>
           )}
 
@@ -333,7 +426,7 @@ export const UploadSoftwareView: React.FC = () => {
               <div className="space-y-3 rounded-xl border border-white/[0.07] bg-[#0D1019] p-4 text-sm">
                 <div className="flex justify-between">
                   <span className="text-slate-400">Name</span>
-                  <span className="font-medium text-white">{name || 'Untitled Software'}</span>
+                  <span className="font-medium text-white">{name || '—'}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-400">Category</span>
@@ -357,7 +450,6 @@ export const UploadSoftwareView: React.FC = () => {
             </div>
           )}
 
-          {/* Wizard Navigation */}
           <div className="mt-8 flex items-center justify-between border-t border-white/[0.07] pt-5">
             <button
               type="button"
@@ -382,10 +474,11 @@ export const UploadSoftwareView: React.FC = () => {
               <button
                 type="button"
                 onClick={handlePublish}
-                className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-5 py-2 text-sm font-semibold text-[#090B12] hover:bg-emerald-400 cursor-pointer"
+                disabled={publishing || !isBackendConfigured}
+                className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-5 py-2 text-sm font-semibold text-[#090B12] hover:bg-emerald-400 disabled:opacity-40 cursor-pointer"
               >
                 <Rocket className="h-4 w-4" />
-                Publish Software
+                {publishing ? 'Publishing...' : currentUser ? 'Publish to Firestore' : 'Sign in to Publish'}
               </button>
             )}
           </div>
@@ -394,14 +487,14 @@ export const UploadSoftwareView: React.FC = () => {
         {/* Live Card Preview */}
         <div className="lg:col-span-5">
           <div className="lg:sticky lg:top-24">
-            <div className="mb-3 text-xs font-medium text-slate-400">Live marketplace card preview</div>
+            <div className="mb-3 text-xs font-medium text-slate-400">Listing preview</div>
             <div className="surface-card overflow-hidden rounded-xl">
               <div className="aspect-[4/3] w-full overflow-hidden border-b border-white/[0.06]">
                 <ProductVisual
                   product={{
                     name: name || 'Your Software',
                     category,
-                    coverImage: coverUrl.trim() || undefined,
+                    coverImage: isSafeHttpUrl(coverUrl) && coverUrl.trim() ? coverUrl.trim() : undefined,
                     visualPreset,
                   }}
                   className="h-full w-full"
@@ -410,15 +503,16 @@ export const UploadSoftwareView: React.FC = () => {
               <div className="p-5">
                 <div className="flex items-center justify-between text-xs text-slate-400">
                   <span>
-                    <span className="font-medium text-[#B8AAFF]">{category}</span> · Marcus Chen
+                    <span className="font-medium text-[#B8AAFF]">{category}</span> ·{' '}
+                    {currentUser?.name || 'Your name'}
                   </span>
-                  <span className="text-amber-400">★ 5.0</span>
+                  <span className="text-[11px] text-slate-500">No reviews</span>
                 </div>
                 <h3 className="mt-2 text-base font-semibold text-white">
-                  {name || 'PulseMetrics SaaS Starter'}
+                  {name || 'Software Title'}
                 </h3>
                 <p className="mt-1 text-sm text-slate-400 line-clamp-2">
-                  {tagline || 'Your concise value proposition will appear right here.'}
+                  {tagline || 'Your concise summary will appear here.'}
                 </p>
                 <div className="mt-4 flex items-center justify-between border-t border-white/[0.06] pt-4">
                   <span className={`font-mono text-base font-semibold ${pricingType === 'free' ? 'text-emerald-400' : 'text-white'}`}>

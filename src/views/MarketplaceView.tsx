@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Grid2x2,
   List,
+  Rocket,
   RotateCcw,
   Search,
   SlidersHorizontal,
@@ -19,37 +20,33 @@ export const MarketplaceView: React.FC = () => {
     setMarketplaceCategory,
     marketplaceSearch,
     setMarketplaceSearch,
+    listingsLoading,
+    listingsError,
+    isBackendConfigured,
     navigate,
   } = useStore();
 
   const [priceFilter, setPriceFilter] = useState<'all' | 'free' | 'paid'>('all');
   const [platformFilter, setPlatformFilter] = useState<string>('All');
   const [minRating, setMinRating] = useState<number>(0);
-  const [sortBy, setSortBy] = useState<'popular' | 'rating' | 'price-asc' | 'price-desc' | 'newest'>('popular');
+  const [sortBy, setSortBy] = useState<'popular' | 'rating' | 'price-asc' | 'price-desc' | 'newest'>('newest');
   const [layout, setLayout] = useState<'grid' | 'list'>('grid');
-  const [loading, setLoading] = useState(true);
   const [mobileFilters, setMobileFilters] = useState(false);
 
-  useEffect(() => {
-    setLoading(true);
-    const timer = window.setTimeout(() => setLoading(false), 260);
-    return () => window.clearTimeout(timer);
-  }, [marketplaceCategory, priceFilter, platformFilter]);
-
-  const approvedProducts = useMemo(
-    () => products.filter((p) => p.status === 'approved'),
+  const publishedProducts = useMemo(
+    () => products.filter((p) => p.status === 'published'),
     [products]
   );
 
   const filtered = useMemo(() => {
     const q = marketplaceSearch.trim().toLowerCase();
-    return approvedProducts
+    return publishedProducts
       .filter((p) => {
         if (marketplaceCategory !== 'All' && p.category !== marketplaceCategory) return false;
         if (priceFilter === 'free' && !p.isFree) return false;
         if (priceFilter === 'paid' && p.isFree) return false;
         if (platformFilter !== 'All' && !p.platform.includes(platformFilter as any)) return false;
-        if (p.rating < minRating) return false;
+        if (minRating > 0 && p.rating < minRating) return false;
         if (
           q &&
           !`${p.name} ${p.tagline} ${p.category} ${p.sellerName} ${p.techStack.join(' ')}`
@@ -64,10 +61,10 @@ export const MarketplaceView: React.FC = () => {
         if (sortBy === 'rating') return b.rating - a.rating;
         if (sortBy === 'price-asc') return a.price - b.price;
         if (sortBy === 'price-desc') return b.price - a.price;
-        if (sortBy === 'newest') return b.lastUpdated.localeCompare(a.lastUpdated);
-        return b.downloads - a.downloads;
+        if (sortBy === 'popular') return b.downloads - a.downloads;
+        return b.lastUpdated.localeCompare(a.lastUpdated);
       });
-  }, [approvedProducts, marketplaceCategory, marketplaceSearch, priceFilter, platformFilter, minRating, sortBy]);
+  }, [publishedProducts, marketplaceCategory, marketplaceSearch, priceFilter, platformFilter, minRating, sortBy]);
 
   const resetFilters = () => {
     setMarketplaceCategory('All');
@@ -75,17 +72,16 @@ export const MarketplaceView: React.FC = () => {
     setPriceFilter('all');
     setPlatformFilter('All');
     setMinRating(0);
-    setSortBy('popular');
+    setSortBy('newest');
   };
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-      {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.07] pb-6">
         <div>
           <h1 className="text-3xl font-bold tracking-tight text-white">Marketplace</h1>
           <p className="mt-1.5 text-sm text-slate-400">
-            Browse verified free and commercial software ready to deploy or customize.
+            Browse real software listings published by creators.
           </p>
         </div>
         <button
@@ -125,9 +121,9 @@ export const MarketplaceView: React.FC = () => {
             aria-label="Sort software"
             className="rounded-lg border border-white/[0.09] bg-[#151925] px-3 py-2 text-xs font-medium text-slate-200 focus:border-[#795BFF] focus:outline-none cursor-pointer"
           >
+            <option value="newest">Recently updated</option>
             <option value="popular">Most downloaded</option>
             <option value="rating">Highest rated</option>
-            <option value="newest">Recently updated</option>
             <option value="price-asc">Price: Low to high</option>
             <option value="price-desc">Price: High to low</option>
           </select>
@@ -159,19 +155,15 @@ export const MarketplaceView: React.FC = () => {
 
       {/* Main Content Split */}
       <div className="mt-7 grid gap-8 lg:grid-cols-[240px_1fr]">
-        {/* Sidebar Filters */}
-        <aside
-          className={`space-y-6 ${mobileFilters ? 'block' : 'hidden lg:block'}`}
-        >
-          {/* Category */}
+        <aside className={`space-y-6 ${mobileFilters ? 'block' : 'hidden lg:block'}`}>
           <div>
             <div className="mb-2.5 text-xs font-semibold text-white">Category</div>
             <div className="space-y-1">
               {['All', ...categories].map((cat) => {
                 const count =
                   cat === 'All'
-                    ? approvedProducts.length
-                    : approvedProducts.filter((p) => p.category === cat).length;
+                    ? publishedProducts.length
+                    : publishedProducts.filter((p) => p.category === cat).length;
                 const active = marketplaceCategory === cat;
                 return (
                   <button
@@ -192,7 +184,6 @@ export const MarketplaceView: React.FC = () => {
             </div>
           </div>
 
-          {/* Price */}
           <div className="border-t border-white/[0.07] pt-5">
             <div className="mb-2.5 text-xs font-semibold text-white">Price</div>
             <div className="grid grid-cols-3 gap-1 rounded-lg border border-white/[0.08] bg-[#121622] p-1">
@@ -215,7 +206,6 @@ export const MarketplaceView: React.FC = () => {
             </div>
           </div>
 
-          {/* Platform */}
           <div className="border-t border-white/[0.07] pt-5">
             <div className="mb-2.5 text-xs font-semibold text-white">Platform</div>
             <select
@@ -229,7 +219,6 @@ export const MarketplaceView: React.FC = () => {
             </select>
           </div>
 
-          {/* Rating */}
           <div className="border-t border-white/[0.07] pt-5">
             <div className="mb-2.5 text-xs font-semibold text-white">Minimum rating</div>
             <div className="space-y-1.5">
@@ -264,8 +253,13 @@ export const MarketplaceView: React.FC = () => {
           </button>
         </aside>
 
-        {/* Results Grid / List */}
         <div>
+          {listingsError && (
+            <div className="mb-5 rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-200">
+              {listingsError}
+            </div>
+          )}
+
           <div className="mb-4 flex items-center justify-between text-xs text-slate-400">
             <span className="tabular-nums">
               Showing <strong className="text-white">{filtered.length}</strong> software{' '}
@@ -273,9 +267,9 @@ export const MarketplaceView: React.FC = () => {
             </span>
           </div>
 
-          {loading ? (
+          {listingsLoading ? (
             <div className={layout === 'grid' ? 'grid gap-6 sm:grid-cols-2 xl:grid-cols-3' : 'space-y-4'}>
-              {[1, 2, 3, 4, 5, 6].map((n) => (
+              {[1, 2, 3].map((n) => (
                 <div key={n} className="surface-card overflow-hidden rounded-xl">
                   <div className="aspect-[4/3] w-full skeleton-shimmer" />
                   <div className="space-y-3 p-5">
@@ -286,10 +280,40 @@ export const MarketplaceView: React.FC = () => {
                 </div>
               ))}
             </div>
+          ) : publishedProducts.length === 0 ? (
+            <div className="surface-card flex flex-col items-center justify-center rounded-2xl px-6 py-16 text-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-[#795BFF]/30 bg-[#795BFF]/10 text-[#9B87FF]">
+                <Rocket className="h-6 w-6" />
+              </div>
+              <h3 className="mt-4 text-base font-semibold text-white">
+                No listings yet — be the first seller
+              </h3>
+              <p className="mt-1.5 max-w-md text-sm text-slate-400">
+                {isBackendConfigured
+                  ? 'No software has been published to Firestore yet. Sign in and publish the first listing.'
+                  : 'Backend not connected yet. Add your VITE_FIREBASE_* keys in .env to load live listings from Firestore.'}
+              </p>
+              <div className="mt-5 flex flex-wrap justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => navigate('upload')}
+                  className="rounded-lg accent-gradient px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+                >
+                  Upload software
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('custom')}
+                  className="rounded-lg border border-white/[0.12] px-4 py-2 text-xs font-medium text-white hover:bg-white/[0.05] cursor-pointer"
+                >
+                  Request custom build
+                </button>
+              </div>
+            </div>
           ) : filtered.length === 0 ? (
             <div className="surface-card flex flex-col items-center justify-center rounded-2xl px-6 py-16 text-center">
               <Search className="h-8 w-8 text-slate-500" />
-              <h3 className="mt-4 text-base font-semibold text-white">No software matches those filters</h3>
+              <h3 className="mt-4 text-base font-semibold text-white">No listings match those filters</h3>
               <p className="mt-1.5 max-w-sm text-sm text-slate-400">
                 Try clearing a filter or submit a custom request to have it built for your team.
               </p>

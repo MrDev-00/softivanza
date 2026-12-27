@@ -1,24 +1,25 @@
 import React, { useState } from 'react';
 import {
   LayoutDashboard,
+  LogOut,
   Menu,
   ShoppingBag,
   UserCircle2,
   X,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { Role, RouteView } from '../types';
+import { RouteView } from '../types';
 
 export const Navbar: React.FC = () => {
   const {
     view,
     navigate,
-    role,
-    switchRole,
     cartCount,
     setCartOpen,
     setAuthModalOpen,
     currentUser,
+    logout,
+    isBackendConfigured,
   } = useStore();
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -27,12 +28,6 @@ export const Navbar: React.FC = () => {
     { label: 'Custom Dev', target: 'custom' },
     { label: 'Pricing', target: 'pricing' },
     { label: 'Upload', target: 'upload' },
-  ];
-
-  const roles: { id: Role; label: string }[] = [
-    { id: 'buyer', label: 'Buyer' },
-    { id: 'seller', label: 'Seller' },
-    { id: 'admin', label: 'Admin' },
   ];
 
   const handleNav = (target: RouteView) => {
@@ -82,44 +77,22 @@ export const Navbar: React.FC = () => {
           })}
         </nav>
 
-        {/* Actions: Role Switcher + Dashboard + Cart + Auth */}
+        {/* Actions */}
         <div className="flex items-center gap-2.5 shrink-0">
-          {/* Demo Role Switcher */}
-          <div
-            className="hidden md:flex items-center rounded-lg border border-white/[0.08] bg-[#121622] p-0.5"
-            role="group"
-            aria-label="Switch demo role"
-          >
-            {roles.map((r) => (
-              <button
-                key={r.id}
-                type="button"
-                onClick={() => switchRole(r.id, true)}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                  role === r.id
-                    ? 'bg-[#795BFF] text-white shadow-sm'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                {r.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Dashboard quick link */}
-          <button
-            type="button"
-            onClick={() => handleNav('dashboard')}
-            title={`Open ${role} dashboard`}
-            className={`hidden sm:inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              view === 'dashboard'
-                ? 'border-[#795BFF]/60 bg-[#795BFF]/15 text-white'
-                : 'border-white/[0.08] bg-[#151925] text-slate-300 hover:text-white hover:border-white/20'
-            }`}
-          >
-            <LayoutDashboard className="h-3.5 w-3.5 text-[#9B87FF]" />
-            <span className="hidden xl:inline">Dashboard</span>
-          </button>
+          {currentUser && (
+            <button
+              type="button"
+              onClick={() => handleNav('dashboard')}
+              className={`hidden sm:inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                view === 'dashboard'
+                  ? 'border-[#795BFF]/60 bg-[#795BFF]/15 text-white'
+                  : 'border-white/[0.08] bg-[#151925] text-slate-300 hover:text-white hover:border-white/20'
+              }`}
+            >
+              <LayoutDashboard className="h-3.5 w-3.5 text-[#9B87FF]" />
+              <span>Dashboard</span>
+            </button>
+          )}
 
           {/* Cart */}
           <button
@@ -136,17 +109,46 @@ export const Navbar: React.FC = () => {
             )}
           </button>
 
-          {/* Auth */}
-          <button
-            type="button"
-            onClick={() => setAuthModalOpen(true)}
-            className="hidden sm:inline-flex items-center gap-1.5 rounded-lg accent-gradient px-3.5 py-1.5 text-xs font-semibold text-white shadow-[0_0_20px_rgba(121,91,255,0.28)] transition-opacity hover:opacity-90 whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <UserCircle2 className="h-3.5 w-3.5" />
-            <span className="max-w-[92px] truncate">
-              {currentUser ? currentUser.name.split(' ')[0] : 'Sign in'}
-            </span>
-          </button>
+          {/* Real Auth button */}
+          {currentUser ? (
+            <div className="hidden sm:flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleNav('dashboard')}
+                className="inline-flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[#151925] px-2.5 py-1.5 text-xs font-medium text-white hover:border-white/20 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {currentUser.photoURL ? (
+                  <img
+                    src={currentUser.photoURL}
+                    alt={currentUser.name}
+                    referrerPolicy="no-referrer"
+                    className="h-5 w-5 rounded-full object-cover"
+                  />
+                ) : (
+                  <UserCircle2 className="h-4 w-4 text-[#9B87FF]" />
+                )}
+                <span className="max-w-[110px] truncate">{currentUser.name}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => logout()}
+                aria-label="Sign out"
+                title="Sign out"
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/[0.08] bg-[#151925] text-slate-400 hover:border-white/20 hover:text-white shrink-0 cursor-pointer"
+              >
+                <LogOut className="h-4 w-4" />
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setAuthModalOpen(true)}
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-lg accent-gradient px-3.5 py-1.5 text-xs font-semibold text-white shadow-[0_0_20px_rgba(121,91,255,0.28)] transition-opacity hover:opacity-90 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <UserCircle2 className="h-3.5 w-3.5" />
+              <span>Sign in</span>
+            </button>
+          )}
 
           {/* Mobile Hamburger */}
           <button
@@ -159,6 +161,13 @@ export const Navbar: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Subtle backend connection notice */}
+      {!isBackendConfigured && (
+        <div className="border-t border-amber-500/20 bg-amber-500/[0.07] px-4 py-1.5 text-center text-xs text-amber-200">
+          Backend not connected yet — add your <span className="font-mono">VITE_FIREBASE_*</span> environment variables to enable live auth, listings, and requests.
+        </div>
+      )}
 
       {/* Mobile Menu */}
       {mobileOpen && (
@@ -178,48 +187,45 @@ export const Navbar: React.FC = () => {
                 {item.label}
               </button>
             ))}
-            <button
-              type="button"
-              onClick={() => handleNav('dashboard')}
-              className={`flex items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
-                view === 'dashboard'
-                  ? 'bg-[#795BFF]/15 text-white'
-                  : 'text-slate-300 hover:bg-white/[0.04]'
-              }`}
-            >
-              <span>{role.charAt(0).toUpperCase() + role.slice(1)} Dashboard</span>
-            </button>
+            {currentUser && (
+              <button
+                type="button"
+                onClick={() => handleNav('dashboard')}
+                className={`flex items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
+                  view === 'dashboard'
+                    ? 'bg-[#795BFF]/15 text-white'
+                    : 'text-slate-300 hover:bg-white/[0.04]'
+                }`}
+              >
+                <span>Dashboard</span>
+              </button>
+            )}
           </nav>
 
           <div className="mt-4 border-t border-white/[0.07] pt-4">
-            <div className="mb-2 text-xs text-slate-400">Switch demo role</div>
-            <div className="grid grid-cols-3 gap-1.5 rounded-lg border border-white/[0.08] bg-[#121622] p-1">
-              {roles.map((r) => (
-                <button
-                  key={r.id}
-                  type="button"
-                  onClick={() => {
-                    switchRole(r.id, true);
-                    setMobileOpen(false);
-                  }}
-                  className={`rounded-md py-1.5 text-xs font-medium transition-colors ${
-                    role === r.id ? 'bg-[#795BFF] text-white' : 'text-slate-400'
-                  }`}
-                >
-                  {r.label}
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setAuthModalOpen(true);
-                setMobileOpen(false);
-              }}
-              className="mt-3 w-full rounded-lg accent-gradient py-2.5 text-sm font-semibold text-white"
-            >
-              {currentUser ? `Account (${currentUser.name})` : 'Sign in / Sign up'}
-            </button>
+            {currentUser ? (
+              <button
+                type="button"
+                onClick={() => {
+                  logout();
+                  setMobileOpen(false);
+                }}
+                className="w-full rounded-lg border border-white/[0.12] py-2.5 text-sm font-medium text-slate-200"
+              >
+                Sign out ({currentUser.name})
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthModalOpen(true);
+                  setMobileOpen(false);
+                }}
+                className="w-full rounded-lg accent-gradient py-2.5 text-sm font-semibold text-white"
+              >
+                Sign in / Sign up
+              </button>
+            )}
           </div>
         </div>
       )}

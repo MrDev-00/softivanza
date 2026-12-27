@@ -10,7 +10,7 @@ interface ProductCardProps {
 }
 
 export const ProductCard: React.FC<ProductCardProps> = ({ product, layout = 'grid' }) => {
-  const { navigate, addToCart, toggleWishlist, wishlist, downloadProduct } = useStore();
+  const { navigate, addToCart, toggleWishlist, wishlist, downloadListing } = useStore();
   const isWishlisted = wishlist.includes(product.id);
 
   const handleOpen = () => navigate('detail', { productId: product.id });
@@ -18,7 +18,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, layout = 'gri
   const handlePrimaryAction = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (product.isFree) {
-      downloadProduct(product);
+      downloadListing(product);
     } else {
       addToCart(product.id, 'standard');
     }
@@ -40,11 +40,15 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, layout = 'gri
               <span className="text-[#B8AAFF] font-medium">{product.category}</span>
               <span aria-hidden="true">·</span>
               <span>{product.sellerName}</span>
-              <span aria-hidden="true">·</span>
-              <span className="inline-flex items-center gap-1 text-amber-400 tabular-nums">
-                <Star className="h-3.5 w-3.5 fill-amber-400" />
-                {product.rating.toFixed(1)}
-              </span>
+              {product.reviewCount > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-1 text-amber-400 tabular-nums">
+                    <Star className="h-3.5 w-3.5 fill-amber-400" />
+                    {product.rating.toFixed(1)}
+                  </span>
+                </>
+              )}
             </div>
             <button
               type="button"
@@ -92,12 +96,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, layout = 'gri
                 {product.isFree ? (
                   <>
                     <Download className="h-3.5 w-3.5" />
-                    Download
+                    Get
                   </>
                 ) : (
                   <>
                     <ShoppingBag className="h-3.5 w-3.5" />
-                    Add to cart
+                    Save to cart
                   </>
                 )}
               </button>
@@ -141,10 +145,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, layout = 'gri
             <span aria-hidden="true">·</span>
             <span className="truncate">{product.sellerName}</span>
           </div>
-          <span className="inline-flex items-center gap-1 font-medium text-amber-400 tabular-nums shrink-0">
-            <Star className="h-3.5 w-3.5 fill-amber-400" />
-            {product.rating.toFixed(1)}
-          </span>
+          {product.reviewCount > 0 ? (
+            <span className="inline-flex items-center gap-1 font-medium text-amber-400 tabular-nums shrink-0">
+              <Star className="h-3.5 w-3.5 fill-amber-400" />
+              {product.rating.toFixed(1)}
+            </span>
+          ) : (
+            <span className="text-[11px] text-slate-500 shrink-0">No reviews</span>
+          )}
         </div>
 
         <h3 className="mt-2.5 text-[16px] font-semibold leading-snug text-white group-hover:text-[#B8AAFF] transition-colors line-clamp-1">
@@ -185,7 +193,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, layout = 'gri
             ) : (
               <>
                 <ShoppingBag className="h-3.5 w-3.5" />
-                Add
+                Save
               </>
             )}
           </button>

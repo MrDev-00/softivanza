@@ -49,9 +49,9 @@ export const ProductVisual: React.FC<ProductVisualProps> = ({ product, className
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-xs text-slate-300">
               <BarChart3 className="h-4 w-4 text-[#9B87FF]" />
-              <span className="font-medium">Cohort Retention</span>
+              <span className="font-medium">Analytics</span>
             </div>
-            <span className="font-mono text-[11px] text-emerald-400 tabular-nums">+18.4%</span>
+            <div className="h-1.5 w-10 rounded-full bg-emerald-400/50" />
           </div>
           <div className="grid grid-cols-6 gap-1.5 my-2">
             {[
@@ -85,21 +85,21 @@ export const ProductVisual: React.FC<ProductVisualProps> = ({ product, className
               <Smartphone className="h-3.5 w-3.5 text-[#9B87FF]" />
               <div className="h-1 w-8 rounded-full bg-white/20" />
             </div>
-            <div>
-              <div className="text-[10px] text-slate-400">Monthly spend</div>
-              <div className="font-mono text-sm font-semibold text-white tabular-nums">$4,280.50</div>
-              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+            <div className="space-y-2">
+              <div className="h-1.5 w-14 rounded-full bg-white/20" />
+              <div className="h-3 w-20 rounded bg-white/35" />
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
                 <div className="h-full w-2/3 rounded-full accent-gradient" />
               </div>
             </div>
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between rounded-md bg-white/[0.04] px-2 py-1 text-[9px] text-slate-300">
-                <span>Cloud Hosting</span>
-                <span className="font-mono text-emerald-400">Paid</span>
+              <div className="flex items-center justify-between rounded-md bg-white/[0.04] px-2 py-1.5">
+                <div className="h-1.5 w-12 rounded-full bg-white/20" />
+                <div className="h-1.5 w-6 rounded-full bg-emerald-400/60" />
               </div>
-              <div className="flex items-center justify-between rounded-md bg-white/[0.04] px-2 py-1 text-[9px] text-slate-300">
-                <span>Team Travel</span>
-                <span className="font-mono text-amber-400">Review</span>
+              <div className="flex items-center justify-between rounded-md bg-white/[0.04] px-2 py-1.5">
+                <div className="h-1.5 w-10 rounded-full bg-white/20" />
+                <div className="h-1.5 w-7 rounded-full bg-amber-400/60" />
               </div>
             </div>
           </div>
@@ -111,9 +111,9 @@ export const ProductVisual: React.FC<ProductVisualProps> = ({ product, className
           <div className="flex items-center justify-between text-xs text-slate-300">
             <span className="flex items-center gap-2 font-medium">
               <Kanban className="h-4 w-4 text-[#9B87FF]" />
-              Sprint 14
+              Workspace
             </span>
-            <span className="font-mono text-[10px] text-slate-400 tabular-nums">18 / 24 done</span>
+            <div className="h-1.5 w-12 rounded-full bg-white/15" />
           </div>
           <div className="grid flex-1 grid-cols-3 gap-2.5 pt-3">
             {[
@@ -150,7 +150,7 @@ export const ProductVisual: React.FC<ProductVisualProps> = ({ product, className
             <div className="h-1.5 w-full rounded bg-white/12" />
             <div className="h-1.5 w-11/12 rounded bg-white/12" />
             <div className="mt-1 rounded-lg border border-white/[0.07] bg-white/[0.03] p-2.5 font-mono text-[9px] text-[#B8AAFF]">
-              GET /api/v1/handbook/search
+              /docs/overview
             </div>
             <div className="h-1.5 w-4/5 rounded bg-white/12" />
           </div>
@@ -162,28 +162,24 @@ export const ProductVisual: React.FC<ProductVisualProps> = ({ product, className
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-2 text-xs font-medium text-slate-300">
               <CreditCard className="h-4 w-4 text-[#9B87FF]" />
-              Billing Engine
+              Billing
             </span>
-            <span className="font-mono text-[10px] text-emerald-400">Active</span>
+            <div className="h-1.5 w-8 rounded-full bg-emerald-400/50" />
           </div>
           <div className="space-y-2 my-2">
-            {[
-              { name: 'Pro Seat Tier', val: '$1,240.00' },
-              { name: 'API Usage Metering', val: '$382.50' },
-              { name: 'VAT Calculation', val: 'Auto' },
-            ].map((row) => (
+            {['w-20', 'w-24', 'w-16'].map((w, idx) => (
               <div
-                key={row.name}
-                className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-white/[0.03] px-3 py-2 text-[11px]"
+                key={idx}
+                className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-white/[0.03] px-3 py-2.5"
               >
-                <span className="text-slate-300">{row.name}</span>
-                <span className="font-mono text-white tabular-nums">{row.val}</span>
+                <div className={`h-1.5 ${w} rounded-full bg-white/25`} />
+                <div className="h-1.5 w-10 rounded-full bg-[#9B87FF]/50" />
               </div>
             ))}
           </div>
-          <div className="flex items-center justify-between text-[10px] text-slate-400">
-            <span>Invoice #INV-2049</span>
-            <span className="text-emerald-400 font-medium">Paid</span>
+          <div className="flex items-center justify-between">
+            <div className="h-1.5 w-16 rounded-full bg-white/15" />
+            <div className="h-1.5 w-8 rounded-full bg-emerald-400/50" />
           </div>
         </div>
       )}
@@ -193,16 +189,15 @@ export const ProductVisual: React.FC<ProductVisualProps> = ({ product, className
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-2 text-xs font-medium text-slate-300">
               <KeyRound className="h-4 w-4 text-emerald-400" />
-              EnvShield Vault
+              Secrets Vault
             </span>
             <Terminal className="h-3.5 w-3.5 text-slate-500" />
           </div>
           <div className="rounded-lg border border-white/[0.08] bg-[#090B12] p-3 font-mono text-[10px] leading-relaxed">
-            <div className="text-slate-500">$ envshield inject --env prod</div>
-            <div className="text-emerald-400">✓ Verified AEAD signature</div>
-            <div className="text-[#9B87FF]">→ DATABASE_URL=••••••••••</div>
-            <div className="text-[#9B87FF]">→ STRIPE_KEY=••••••••••••</div>
-            <div className="text-slate-300">Spawned server process (14 vars)</div>
+            <div className="text-slate-500">$ cli --help</div>
+            <div className="text-emerald-400">Encrypted storage ready</div>
+            <div className="text-[#9B87FF]">→ KEY_A=••••••••</div>
+            <div className="text-[#9B87FF]">→ KEY_B=••••••••</div>
           </div>
         </div>
       )}
@@ -214,7 +209,7 @@ export const ProductVisual: React.FC<ProductVisualProps> = ({ product, className
               <Headphones className="h-4 w-4 text-[#9B87FF]" />
               Shared Inbox
             </span>
-            <span className="font-mono text-[10px] text-amber-400 tabular-nums">SLA 14m</span>
+            <div className="h-1.5 w-10 rounded-full bg-amber-400/50" />
           </div>
           <div className="space-y-2 my-2">
             <div className="rounded-lg border border-[#795BFF]/30 bg-[#795BFF]/10 p-2.5">
@@ -227,9 +222,7 @@ export const ProductVisual: React.FC<ProductVisualProps> = ({ product, className
             </div>
           </div>
           <div className="flex justify-end">
-            <div className="rounded-md accent-gradient px-2.5 py-1 text-[9px] font-medium text-white">
-              AI Draft Ready
-            </div>
+            <div className="h-4 w-16 rounded-md accent-gradient opacity-80" />
           </div>
         </div>
       )}

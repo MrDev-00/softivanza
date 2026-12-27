@@ -4,41 +4,69 @@ import { useStore } from '../context/StoreContext';
 import { CustomRequest } from '../types';
 
 export const CustomDevView: React.FC = () => {
-  const { products, customTargetProductId, addCustomRequest, pushToast, navigate } = useStore();
+  const {
+    products,
+    customTargetProductId,
+    addCustomRequest,
+    pushToast,
+    navigate,
+    currentUser,
+    setAuthModalOpen,
+    isBackendConfigured,
+  } = useStore();
 
-  const [type, setType] = useState<'customize' | 'new'>(customTargetProductId ? 'customize' : 'new');
+  const [type, setType] = useState<'customize' | 'new'>(
+    customTargetProductId && products.some((p) => p.id === customTargetProductId) ? 'customize' : 'new'
+  );
   const [productId, setProductId] = useState<string>(customTargetProductId || products[0]?.id || '');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [budget, setBudget] = useState('$3,000 – $6,000');
   const [timeline, setTimeline] = useState('3–5 weeks');
-  const [integrations, setIntegrations] = useState('Stripe, Slack, SSO');
+  const [integrations, setIntegrations] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState<CustomRequest | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || description.trim().length < 15) {
-      pushToast('error', 'Add project details', 'Provide a title and brief scope description (15+ characters).');
+    if (!isBackendConfigured) {
+      pushToast('error', 'Backend not connected yet', 'Configure VITE_FIREBASE_* in .env to submit requests.');
       return;
     }
-    const targetProd = type === 'customize' ? products.find((p) => p.id === productId) : undefined;
-    const req = addCustomRequest({
-      type,
-      productId: targetProd?.id,
-      productName: targetProd?.name,
-      sellerId: targetProd?.sellerId || 'seller-1',
-      title: title.trim(),
-      description: description.trim(),
-      budget,
-      timeline,
-      integrations: integrations
-        .split(',')
-        .map((i) => i.trim())
-        .filter(Boolean),
-    });
-    setSubmitted(req);
-    setTitle('');
-    setDescription('');
+    if (!currentUser) {
+      setAuthModalOpen(true);
+      return;
+    }
+    if (!title.trim() || description.trim().length < 10) {
+      pushToast('error', 'Add project details', 'Provide a title and brief scope description (10+ characters).');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const targetProd = type === 'customize' ? products.find((p) => p.id === productId) : undefined;
+      const req = await addCustomRequest({
+        type,
+        productId: targetProd?.id,
+        productName: targetProd?.name,
+        sellerId: targetProd?.sellerId,
+        title: title.trim(),
+        description: description.trim(),
+        budget,
+        timeline,
+        integrations: integrations
+          .split(',')
+          .map((i) => i.trim())
+          .filter(Boolean),
+      });
+      setSubmitted(req);
+      setTitle('');
+      setDescription('');
+      setIntegrations('');
+    } catch (err) {
+      pushToast('error', 'Could not submit request', err instanceof Error ? err.message : undefined);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -48,17 +76,16 @@ export const CustomDevView: React.FC = () => {
           Custom Development
         </h1>
         <p className="mt-2 text-base text-slate-400">
-          Customize any marketplace listing to fit your internal workflow, or commission a brand-new product from verified SOFTIVANZA engineers.
+          Request changes to an existing listing or scope a brand-new build. Requests are stored directly in Firestore under your account.
         </p>
       </div>
 
-      {/* Process Steps */}
       <div className="mt-10 grid gap-5 md:grid-cols-4">
         {[
-          { num: '01', icon: <Send className="h-4 w-4 text-[#9B87FF]" />, title: 'Submit brief', desc: 'Share scope, budget, timeline, and required APIs.' },
-          { num: '02', icon: <Wrench className="h-4 w-4 text-[#9B87FF]" />, title: 'Receive proposals', desc: 'Creators respond with fixed pricing & milestones.' },
-          { num: '03', icon: <Code2 className="h-4 w-4 text-[#9B87FF]" />, title: 'Build & review', desc: 'Weekly staging builds and direct creator messaging.' },
-          { num: '04', icon: <Layers className="h-4 w-4 text-emerald-400" />, title: 'Deploy & own', desc: 'Full source handover ready for your infrastructure.' },
+          { num: '01', icon: <Send className="h-4 w-4 text-[#9B87FF]" />, title: 'Submit brief', desc: 'Share scope, budget, timeline, and integrations.' },
+          { num: '02', icon: <Wrench className="h-4 w-4 text-[#9B87FF]" />, title: 'Saved securely', desc: 'Stored in Firestore scoped to your account.' },
+          { num: '03', icon: <Code2 className="h-4 w-4 text-[#9B87FF]" />, title: 'Creator review', desc: 'Targeted sellers see incoming requests in their dashboard.' },
+          { num: '04', icon: <Layers className="h-4 w-4 text-emerald-400" />, title: 'Build & deliver', desc: 'Align directly on milestones and handover.' },
         ].map((s) => (
           <div key={s.num} className="surface-card rounded-xl p-5">
             <div className="flex items-center justify-between">
@@ -71,8 +98,13 @@ export const CustomDevView: React.FC = () => {
         ))}
       </div>
 
-      {/* Form */}
-      <div className="mt-10 grid gap-8 lg:grid-cols-12">
+      {!isBackendConfigured && (
+        <div className="mt-8 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-200">
+          Backend not connected yet — follow <span className="font-mono">FIREBASE_SETUP.md</span> to connect Firestore before submitting requests.
+        </div>
+      )}
+
+      <div className="mt-8 grid gap-8 lg:grid-cols-12">
         <div className="surface-card rounded-2xl p-6 sm:p-8 lg:col-span-8">
           {submitted ? (
             <div className="py-6 text-center">
@@ -80,10 +112,11 @@ export const CustomDevView: React.FC = () => {
                 <CheckCircle2 className="h-6 w-6" />
               </div>
               <h2 className="mt-4 text-xl font-semibold text-white">
-                Request {submitted.id} Submitted
+                Request Saved
               </h2>
               <p className="mx-auto mt-2 max-w-md text-sm text-slate-400">
-                Status: <strong className="text-emerald-400">{submitted.status}</strong>. Your brief is saved locally and now visible inside both the Buyer and Seller dashboards.
+                Document ID: <span className="font-mono text-[#B8AAFF]">{submitted.id}</span> · Status:{' '}
+                <strong className="text-emerald-400">{submitted.status}</strong>.
               </p>
               <div className="mt-6 flex flex-wrap justify-center gap-3">
                 <button
@@ -91,7 +124,7 @@ export const CustomDevView: React.FC = () => {
                   onClick={() => navigate('dashboard')}
                   className="rounded-xl accent-gradient px-5 py-2.5 text-sm font-semibold text-white cursor-pointer"
                 >
-                  Track in Dashboard
+                  View in Dashboard
                 </button>
                 <button
                   type="button"
@@ -108,7 +141,7 @@ export const CustomDevView: React.FC = () => {
                 <label className="mb-2 block text-xs font-medium text-slate-300">Project type</label>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {[
-                    { id: 'customize' as const, title: 'Customize existing software', desc: 'Adapt a product from our catalog' },
+                    { id: 'customize' as const, title: 'Customize existing software', desc: 'Adapt a published listing' },
                     { id: 'new' as const, title: 'Build new custom software', desc: 'Scope a tailored app from scratch' },
                   ].map((opt) => (
                     <button
@@ -131,17 +164,23 @@ export const CustomDevView: React.FC = () => {
               {type === 'customize' && (
                 <div>
                   <label className="mb-1.5 block text-xs font-medium text-slate-300">Select software to customize</label>
-                  <select
-                    value={productId}
-                    onChange={(e) => setProductId(e.target.value)}
-                    className="w-full rounded-xl border border-white/[0.09] bg-[#0D1019] px-3.5 py-2.5 text-sm text-white focus:border-[#795BFF] focus:outline-none"
-                  >
-                    {products.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name} — {p.sellerName}
-                      </option>
-                    ))}
-                  </select>
+                  {products.length === 0 ? (
+                    <p className="rounded-xl border border-white/[0.08] bg-[#0D1019] px-3.5 py-2.5 text-xs text-slate-400">
+                      No listings published yet. Switch to “Build new custom software” above.
+                    </p>
+                  ) : (
+                    <select
+                      value={productId}
+                      onChange={(e) => setProductId(e.target.value)}
+                      className="w-full rounded-xl border border-white/[0.09] bg-[#0D1019] px-3.5 py-2.5 text-sm text-white focus:border-[#795BFF] focus:outline-none"
+                    >
+                      {products.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} — {p.sellerName}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
               )}
 
@@ -150,7 +189,7 @@ export const CustomDevView: React.FC = () => {
                 <input
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g. Custom multi-tenant client billing & portal"
+                  placeholder="Summarize what you need built or changed"
                   className="w-full rounded-xl border border-white/[0.09] bg-[#0D1019] px-3.5 py-2.5 text-sm text-white focus:border-[#795BFF] focus:outline-none"
                   required
                 />
@@ -162,7 +201,7 @@ export const CustomDevView: React.FC = () => {
                   rows={4}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Describe users, core workflows, branding requirements, and success criteria..."
+                  placeholder="Describe users, core workflows, branding requirements, and goals..."
                   className="w-full rounded-xl border border-white/[0.09] bg-[#0D1019] p-3.5 text-sm text-white focus:border-[#795BFF] focus:outline-none"
                   required
                 />
@@ -202,16 +241,18 @@ export const CustomDevView: React.FC = () => {
                 <input
                   value={integrations}
                   onChange={(e) => setIntegrations(e.target.value)}
+                  placeholder="Optional: e.g. Stripe, Slack, SSO"
                   className="w-full rounded-xl border border-white/[0.09] bg-[#0D1019] px-3.5 py-2.5 text-sm text-white focus:border-[#795BFF] focus:outline-none"
                 />
               </div>
 
               <button
                 type="submit"
-                className="inline-flex items-center gap-2 rounded-xl accent-gradient px-6 py-3 text-sm font-semibold text-white hover:opacity-90 cursor-pointer"
+                disabled={submitting || !isBackendConfigured}
+                className="inline-flex items-center gap-2 rounded-xl accent-gradient px-6 py-3 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-40 cursor-pointer"
               >
                 <Send className="h-4 w-4" />
-                Submit Custom Request
+                {submitting ? 'Saving...' : currentUser ? 'Submit Custom Request' : 'Sign in to Submit'}
               </button>
             </form>
           )}
@@ -219,23 +260,21 @@ export const CustomDevView: React.FC = () => {
 
         <aside className="space-y-5 lg:col-span-4">
           <div className="surface-card rounded-2xl p-6">
-            <h3 className="text-sm font-semibold text-white">Typical engagement metrics</h3>
+            <h3 className="text-sm font-semibold text-white">Live platform status</h3>
             <div className="mt-4 space-y-3 text-xs text-slate-400">
               <div className="flex justify-between border-b border-white/[0.06] pb-2.5">
-                <span>Median first proposal</span>
-                <span className="font-mono text-white">Under 18 hrs</span>
+                <span>Published listings</span>
+                <span className="font-mono text-white tabular-nums">{products.length}</span>
               </div>
               <div className="flex justify-between border-b border-white/[0.06] pb-2.5">
-                <span>Avg customization cost</span>
-                <span className="font-mono text-white">$1,850</span>
-              </div>
-              <div className="flex justify-between border-b border-white/[0.06] pb-2.5">
-                <span>Source ownership</span>
-                <span className="text-emerald-400">100% yours</span>
+                <span>Firebase backend</span>
+                <span className={isBackendConfigured ? 'text-emerald-400' : 'text-amber-300'}>
+                  {isBackendConfigured ? 'Connected' : 'Not connected'}
+                </span>
               </div>
               <div className="flex justify-between">
-                <span>Demo ID format</span>
-                <span className="font-mono text-[#9B87FF]">REQ-XXXX</span>
+                <span>Online payments</span>
+                <span className="text-slate-300">Coming soon</span>
               </div>
             </div>
           </div>

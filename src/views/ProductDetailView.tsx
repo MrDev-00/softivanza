@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { ProductVisual } from '../components/ProductVisual';
 import { getLicensePrice, useStore } from '../context/StoreContext';
-import { LICENSE_OPTIONS } from '../data/mockData';
+import { LICENSE_OPTIONS } from '../data/catalog';
 
 export const ProductDetailView: React.FC = () => {
   const {
@@ -24,14 +24,15 @@ export const ProductDetailView: React.FC = () => {
     setCartOpen,
     toggleWishlist,
     wishlist,
-    reviews,
-    addReview,
     addCustomRequest,
-    downloadProduct,
+    downloadListing,
     pushToast,
+    currentUser,
+    setAuthModalOpen,
+    isBackendConfigured,
   } = useStore();
 
-  const product = products.find((p) => p.id === selectedProductId) || products[0];
+  const product = products.find((p) => p.id === selectedProductId);
   const [selectedLicense, setSelectedLicense] = useState<'standard' | 'team' | 'extended'>('standard');
   const [activeSlide, setActiveSlide] = useState<number>(0);
 
@@ -39,25 +40,20 @@ export const ProductDetailView: React.FC = () => {
   const [customChanges, setCustomChanges] = useState('');
   const [customBudget, setCustomBudget] = useState('$1,000 – $2,500');
   const [customTimeline, setCustomTimeline] = useState('1–2 weeks');
+  const [customSubmitting, setCustomSubmitting] = useState(false);
   const [customSubmittedId, setCustomSubmittedId] = useState<string | null>(null);
-
-  // Review form
-  const [revRating, setRevRating] = useState<number>(5);
-  const [revComment, setRevComment] = useState('');
-
-  const productReviews = useMemo(
-    () => reviews.filter((r) => r.productId === product?.id),
-    [reviews, product?.id]
-  );
 
   if (!product) {
     return (
       <div className="mx-auto max-w-4xl px-4 py-20 text-center">
-        <h2 className="text-xl font-semibold text-white">Product not found</h2>
+        <h2 className="text-xl font-semibold text-white">Listing not found</h2>
+        <p className="mt-2 text-sm text-slate-400">
+          This listing may have been removed or has not been loaded from Firestore yet.
+        </p>
         <button
           type="button"
           onClick={() => navigate('marketplace')}
-          className="mt-4 rounded-lg accent-gradient px-4 py-2 text-sm font-semibold text-white cursor-pointer"
+          className="mt-5 rounded-lg accent-gradient px-4 py-2 text-sm font-semibold text-white cursor-pointer"
         >
           Back to Marketplace
         </button>
@@ -68,49 +64,53 @@ export const ProductDetailView: React.FC = () => {
   const isWishlisted = wishlist.includes(product.id);
   const price = getLicensePrice(product.price, selectedLicense);
 
-  const handleBuyNow = () => {
+  const handlePrimaryAction = () => {
     if (product.isFree) {
-      downloadProduct(product);
+      downloadListing(product);
     } else {
       addToCart(product.id, selectedLicense);
       setCartOpen(true);
     }
   };
 
-  const handleRequestCustomization = (e: React.FormEvent) => {
+  const handleRequestCustomization = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (customChanges.trim().length < 12) {
-      pushToast('error', 'Describe your changes', 'Please add at least a short sentence on what you want customized.');
+    if (!isBackendConfigured) {
+      pushToast('error', 'Backend not connected yet', 'Configure Firebase in .env to submit requests.');
       return;
     }
-    const req = addCustomRequest({
-      type: 'customize',
-      productId: product.id,
-      productName: product.name,
-      sellerId: product.sellerId,
-      title: `Customize ${product.name}`,
-      description: customChanges.trim(),
-      budget: customBudget,
-      timeline: customTimeline,
-      integrations: product.techStack.slice(0, 2),
-    });
-    setCustomSubmittedId(req.id);
-    setCustomChanges('');
-  };
-
-  const handleSubmitReview = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (revComment.trim().length < 6) {
-      pushToast('error', 'Add a short review comment');
+    if (!currentUser) {
+      setAuthModalOpen(true);
       return;
     }
-    addReview(product.id, revRating, revComment);
-    setRevComment('');
+    if (customChanges.trim().length < 10) {
+      pushToast('error', 'Describe your changes', 'Please add at least 10 characters describing your customization.');
+      return;
+    }
+    setCustomSubmitting(true);
+    try {
+      const req = await addCustomRequest({
+        type: 'customize',
+        productId: product.id,
+        productName: product.name,
+        sellerId: product.sellerId,
+        title: `Customize ${product.name}`,
+        description: customChanges.trim(),
+        budget: customBudget,
+        timeline: customTimeline,
+        integrations: product.techStack.slice(0, 2),
+      });
+      setCustomSubmittedId(req.id);
+      setCustomChanges('');
+    } catch (err) {
+      pushToast('error', 'Could not save request', err instanceof Error ? err.message : undefined);
+    } finally {
+      setCustomSubmitting(false);
+    }
   };
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
-      {/* Breadcrumb */}
       <button
         type="button"
         onClick={() => navigate('marketplace')}
@@ -120,11 +120,8 @@ export const ProductDetailView: React.FC = () => {
         Back to Marketplace
       </button>
 
-      {/* Main Split */}
       <div className="mt-6 grid gap-10 lg:grid-cols-12">
-        {/* Left: Gallery + Details + Reviews + Custom Form */}
         <div className="space-y-10 lg:col-span-8">
-          {/* Header */}
           <div>
             <div className="flex flex-wrap items-center gap-2.5 text-xs text-slate-400">
               <span className="font-medium text-[#B8AAFF]">{product.category}</span>
@@ -132,11 +129,15 @@ export const ProductDetailView: React.FC = () => {
               <span>Version {product.version}</span>
               <span aria-hidden="true">·</span>
               <span>Updated {product.lastUpdated}</span>
-              <span aria-hidden="true">·</span>
-              <span className="inline-flex items-center gap-1 text-amber-400 tabular-nums">
-                <Star className="h-3.5 w-3.5 fill-amber-400" />
-                {product.rating.toFixed(1)} ({product.reviewCount})
-              </span>
+              {product.reviewCount > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-1 text-amber-400 tabular-nums">
+                    <Star className="h-3.5 w-3.5 fill-amber-400" />
+                    {product.rating.toFixed(1)} ({product.reviewCount})
+                  </span>
+                </>
+              )}
             </div>
             <h1 className="mt-2.5 text-3xl font-bold tracking-tight text-white sm:text-4xl">
               {product.name}
@@ -200,15 +201,13 @@ export const ProductDetailView: React.FC = () => {
             </div>
           </div>
 
-          {/* Description */}
           <section className="space-y-4 border-t border-white/[0.07] pt-8">
             <h2 className="text-xl font-semibold text-white">Overview</h2>
-            <p className="text-sm leading-relaxed text-slate-300 sm:text-[15px]">
+            <p className="text-sm leading-relaxed text-slate-300 sm:text-[15px] whitespace-pre-line">
               {product.description}
             </p>
           </section>
 
-          {/* Features & Tech Stack */}
           <section className="grid gap-8 border-t border-white/[0.07] pt-8 sm:grid-cols-2">
             <div>
               <h2 className="text-lg font-semibold text-white">Key features</h2>
@@ -239,33 +238,31 @@ export const ProductDetailView: React.FC = () => {
             </div>
           </section>
 
-          {/* Prominent Request Customization Form */}
+          {/* Request Customization Form (saves to Firestore customRequests) */}
           <section
             id="customize"
             className="surface-card rounded-2xl border-[#795BFF]/30 bg-gradient-to-br from-[#151925] to-[#121327] p-6 sm:p-8"
           >
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <div className="inline-flex items-center gap-2 text-xs font-medium text-[#B8AAFF]">
-                  <Wrench className="h-4 w-4" />
-                  Tailor this software to your business
-                </div>
-                <h2 className="mt-1.5 text-xl font-bold text-white">
-                  Request Customization for {product.name}
-                </h2>
-                <p className="mt-1 text-sm text-slate-400">
-                  Typical turnaround by {product.sellerName}: {product.avgCustomDays}
-                </p>
+            <div>
+              <div className="inline-flex items-center gap-2 text-xs font-medium text-[#B8AAFF]">
+                <Wrench className="h-4 w-4" />
+                Tailor this software to your needs
               </div>
+              <h2 className="mt-1.5 text-xl font-bold text-white">
+                Request Customization for {product.name}
+              </h2>
+              <p className="mt-1 text-sm text-slate-400">
+                Estimated turnaround listed by creator: {product.avgCustomDays}
+              </p>
             </div>
 
             {customSubmittedId ? (
               <div className="mt-6 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-5">
                 <div className="text-sm font-semibold text-emerald-300">
-                  Customization request {customSubmittedId} created
+                  Request saved ({customSubmittedId.slice(0, 8)})
                 </div>
                 <p className="mt-1 text-xs text-slate-300">
-                  {product.sellerName} has received your request. Switch to the Seller role in the navbar to send a proposal right away, or track it in your Buyer Dashboard.
+                  Your customization request is stored in Firestore and visible in your Dashboard.
                 </p>
                 <div className="mt-4 flex flex-wrap gap-3">
                   <button
@@ -273,14 +270,14 @@ export const ProductDetailView: React.FC = () => {
                     onClick={() => navigate('dashboard')}
                     className="rounded-lg bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-[#090B12] hover:bg-emerald-400 cursor-pointer"
                   >
-                    View in Dashboard
+                    Open Dashboard
                   </button>
                   <button
                     type="button"
                     onClick={() => setCustomSubmittedId(null)}
                     className="rounded-lg border border-white/15 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-white/[0.06] cursor-pointer"
                   >
-                    Submit another change
+                    Submit another request
                   </button>
                 </div>
               </div>
@@ -294,7 +291,7 @@ export const ProductDetailView: React.FC = () => {
                     rows={3}
                     value={customChanges}
                     onChange={(e) => setCustomChanges(e.target.value)}
-                    placeholder="e.g. Add Okta SSO, rebrand with our colors, integrate HubSpot CRM webhooks..."
+                    placeholder="Describe features, branding, auth, or third-party integrations..."
                     className="w-full rounded-xl border border-white/[0.1] bg-[#0D1019] p-3 text-sm text-white placeholder:text-slate-500 focus:border-[#795BFF] focus:outline-none"
                     required
                   />
@@ -329,90 +326,26 @@ export const ProductDetailView: React.FC = () => {
                 </div>
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-2 rounded-xl accent-gradient px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90 cursor-pointer"
+                  disabled={customSubmitting}
+                  className="inline-flex items-center gap-2 rounded-xl accent-gradient px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50 cursor-pointer"
                 >
                   <Wrench className="h-4 w-4" />
-                  Send Customization Request
+                  {customSubmitting ? 'Sending...' : currentUser ? 'Send Customization Request' : 'Sign in to Request'}
                 </button>
               </form>
             )}
           </section>
 
-          {/* Reviews */}
-          <section className="space-y-6 border-t border-white/[0.07] pt-8">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xl font-semibold text-white">
-                Reviews ({productReviews.length})
-              </h2>
-              <span className="inline-flex items-center gap-1.5 text-sm font-medium text-amber-400 tabular-nums">
-                <Star className="h-4 w-4 fill-amber-400" />
-                {product.rating.toFixed(1)} average
-              </span>
+          {/* Honest Empty Reviews Section */}
+          <section className="space-y-4 border-t border-white/[0.07] pt-8">
+            <h2 className="text-xl font-semibold text-white">Reviews</h2>
+            <div className="surface-card rounded-xl p-6 text-sm text-slate-400">
+              No reviews yet. Verified buyer reviews will appear here once checkout is live.
             </div>
-
-            <form onSubmit={handleSubmitReview} className="surface-card rounded-xl p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-slate-300">Write a review</span>
-                <div className="flex items-center gap-1">
-                  {[1, 2, 3, 4, 5].map((star) => (
-                    <button
-                      key={star}
-                      type="button"
-                      onClick={() => setRevRating(star)}
-                      aria-label={`Rate ${star} stars`}
-                      className="cursor-pointer"
-                    >
-                      <Star
-                        className={`h-4 w-4 ${
-                          star <= revRating ? 'fill-amber-400 text-amber-400' : 'text-slate-600'
-                        }`}
-                      />
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="flex gap-2">
-                <input
-                  value={revComment}
-                  onChange={(e) => setRevComment(e.target.value)}
-                  placeholder="Share how this software helped your team..."
-                  className="flex-1 rounded-lg border border-white/[0.09] bg-[#0D1019] px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-[#795BFF] focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  className="rounded-lg accent-gradient px-4 py-2 text-xs font-semibold text-white shrink-0 cursor-pointer"
-                >
-                  Post
-                </button>
-              </div>
-            </form>
-
-            {productReviews.length === 0 ? (
-              <p className="text-sm text-slate-500">No reviews yet. Be the first to share feedback.</p>
-            ) : (
-              <div className="space-y-4">
-                {productReviews.map((rev) => (
-                  <div key={rev.id} className="surface-card rounded-xl p-5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <div className="text-sm font-semibold text-white">{rev.authorName}</div>
-                        <div className="text-xs text-slate-400">{rev.authorRole} · {rev.date}</div>
-                      </div>
-                      <div className="flex items-center gap-0.5 text-amber-400">
-                        {Array.from({ length: rev.rating }).map((_, i) => (
-                          <Star key={i} className="h-3.5 w-3.5 fill-amber-400" />
-                        ))}
-                      </div>
-                    </div>
-                    <p className="mt-3 text-sm leading-relaxed text-slate-300">{rev.comment}</p>
-                  </div>
-                ))}
-              </div>
-            )}
           </section>
         </div>
 
-        {/* Right: Sticky Purchase Module & Seller Card */}
+        {/* Sticky Purchase Panel */}
         <aside className="space-y-6 lg:col-span-4">
           <div className="lg:sticky lg:top-24 space-y-5">
             <div className="surface-card rounded-2xl p-6">
@@ -420,12 +353,12 @@ export const ProductDetailView: React.FC = () => {
                 {product.isFree ? (
                   <div>
                     <div className="font-mono text-3xl font-bold text-emerald-400">FREE</div>
-                    <div className="text-xs text-slate-400">Open download &amp; source access</div>
+                    <div className="text-xs text-slate-400">Free listing</div>
                   </div>
                 ) : (
                   <div>
                     <div className="font-mono text-3xl font-bold text-white tabular-nums">${price}</div>
-                    <div className="text-xs text-slate-400 capitalize">{selectedLicense} commercial license</div>
+                    <div className="text-xs text-slate-400 capitalize">{selectedLicense} license</div>
                   </div>
                 )}
                 <button
@@ -442,7 +375,6 @@ export const ProductDetailView: React.FC = () => {
                 </button>
               </div>
 
-              {/* License Options */}
               {!product.isFree && (
                 <div className="mt-5 space-y-2">
                   <div className="text-xs font-medium text-slate-300">Select license</div>
@@ -476,7 +408,7 @@ export const ProductDetailView: React.FC = () => {
               <div className="mt-5 space-y-2.5">
                 <button
                   type="button"
-                  onClick={handleBuyNow}
+                  onClick={handlePrimaryAction}
                   className={`flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold transition-all cursor-pointer ${
                     product.isFree
                       ? 'bg-emerald-500 text-[#090B12] hover:bg-emerald-400'
@@ -486,36 +418,33 @@ export const ProductDetailView: React.FC = () => {
                   {product.isFree ? (
                     <>
                       <Download className="h-4 w-4" />
-                      Download Free Package
+                      Open Free Link
                     </>
                   ) : (
                     <>
                       <ShoppingBag className="h-4 w-4" />
-                      Buy Now — ${price}
+                      Save to Cart — ${price}
                     </>
                   )}
                 </button>
 
                 {!product.isFree && (
-                  <button
-                    type="button"
-                    onClick={() => addToCart(product.id, selectedLicense)}
-                    className="w-full rounded-xl border border-white/[0.1] bg-white/[0.03] py-2.5 text-sm font-medium text-white hover:bg-white/[0.07] cursor-pointer"
-                  >
-                    Add to Cart
-                  </button>
+                  <p className="text-center text-[11px] text-amber-300/90">
+                    Online checkout coming soon.
+                  </p>
                 )}
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    pushToast('info', 'Opening live demo preview', `Simulated preview for ${product.name}`);
-                  }}
-                  className="inline-flex w-full items-center justify-center gap-1.5 py-2 text-xs font-medium text-slate-400 hover:text-white cursor-pointer"
-                >
-                  Live preview
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </button>
+                {product.demoUrl && (
+                  <a
+                    href={product.demoUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex w-full items-center justify-center gap-1.5 py-2 text-xs font-medium text-slate-400 hover:text-white"
+                  >
+                    Visit external link
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                )}
               </div>
 
               <div className="mt-5 space-y-2 border-t border-white/[0.07] pt-4 text-xs text-slate-400">
@@ -533,24 +462,27 @@ export const ProductDetailView: React.FC = () => {
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5">
-                    <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" /> Source verification
+                    <ShieldCheck className="h-3.5 w-3.5 text-slate-400" /> Billing
                   </span>
-                  <span className="text-emerald-400">Verified</span>
+                  <span className="text-slate-300">Coming soon</span>
                 </div>
               </div>
             </div>
 
-            {/* Seller Card */}
             <div className="surface-card rounded-2xl p-5">
               <div className="flex items-center gap-3.5">
                 <div className="flex h-11 w-11 items-center justify-center rounded-xl accent-gradient text-sm font-bold text-white">
-                  {product.sellerName.split(' ').map((n) => n[0]).join('')}
+                  {product.sellerName
+                    .split(' ')
+                    .filter(Boolean)
+                    .map((n) => n[0])
+                    .join('')
+                    .slice(0, 2)
+                    .toUpperCase()}
                 </div>
                 <div>
                   <div className="text-sm font-semibold text-white">{product.sellerName}</div>
-                  <div className="text-xs text-slate-400">
-                    {product.sellerTitle} · <span className="text-amber-400">★ {product.sellerRating}</span>
-                  </div>
+                  <div className="text-xs text-slate-400">{product.sellerTitle || 'Creator'}</div>
                 </div>
               </div>
               <button
@@ -558,7 +490,7 @@ export const ProductDetailView: React.FC = () => {
                 onClick={() => navigate('custom', { customProductId: product.id })}
                 className="mt-4 w-full rounded-lg border border-white/[0.1] bg-[#0D1019] py-2 text-xs font-medium text-slate-200 hover:border-[#795BFF]/60 hover:text-white cursor-pointer"
               >
-                Message / Request Custom Build
+                Request Custom Build
               </button>
             </div>
           </div>

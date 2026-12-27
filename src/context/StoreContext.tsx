@@ -1,84 +1,59 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import {
-  INITIAL_CATEGORIES,
-  INITIAL_MESSAGES,
-  INITIAL_ORDERS,
-  INITIAL_PRODUCTS,
-  INITIAL_PROPOSALS,
-  INITIAL_REQUESTS,
-  INITIAL_REVIEWS,
-  INITIAL_USERS,
-  LICENSE_OPTIONS,
-} from '../data/mockData';
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updateProfile,
+} from 'firebase/auth';
+import { CATEGORIES, LICENSE_OPTIONS } from '../data/catalog';
+import {
+  auth,
+  googleProvider,
+  isFirebaseConfigured,
+  testFirestoreConnection,
+} from '../lib/firebase';
+import {
+  CreateCustomRequestInput,
+  CreateListingInput,
+  createCustomRequestDoc,
+  createListing,
+  deleteCustomRequestDoc,
+  getUserProfile,
+  recordListingDownload,
+  removeListing,
+  subscribeBuyerOrders,
+  subscribeBuyerRequests,
+  subscribePublishedListings,
+  subscribeSellerOrders,
+  subscribeSellerRequests,
+  updateUserProfileFields,
+  upsertUserProfile,
+} from '../lib/firestoreService';
 import {
   CartItem,
   ConfirmState,
   CustomRequest,
-  Message,
   Order,
   Product,
-  ProductStatus,
-  Proposal,
-  Review,
-  Role,
   RouteView,
   Toast,
-  User,
+  UserProfile,
+  UserRole,
 } from '../types';
 
-const STORAGE_KEY = 'softivanza_state_v1';
+const CART_STORAGE_KEY = 'softivanza_cart_v2';
+const WISHLIST_STORAGE_KEY = 'softivanza_wishlist_v2';
 
-interface PersistedState {
-  products: Product[];
-  categories: string[];
-  users: User[];
-  reviews: Review[];
-  orders: Order[];
-  requests: CustomRequest[];
-  proposals: Proposal[];
-  messages: Message[];
-  cart: CartItem[];
-  wishlist: string[];
-  role: Role;
-  currentUser: User | null;
-}
-
-const DEFAULT_PERSISTED: PersistedState = {
-  products: INITIAL_PRODUCTS,
-  categories: INITIAL_CATEGORIES,
-  users: INITIAL_USERS,
-  reviews: INITIAL_REVIEWS,
-  orders: INITIAL_ORDERS,
-  requests: INITIAL_REQUESTS,
-  proposals: INITIAL_PROPOSALS,
-  messages: INITIAL_MESSAGES,
-  cart: [],
-  wishlist: ['prod-vectorflow', 'prod-tracekit'],
-  role: 'buyer',
-  currentUser: INITIAL_USERS[0],
-};
-
-function loadState(): PersistedState {
+function loadJsonArray<T>(key: string): T[] {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_PERSISTED;
-    const parsed = JSON.parse(raw) as Partial<PersistedState>;
-    return {
-      ...DEFAULT_PERSISTED,
-      ...parsed,
-      products: Array.isArray(parsed.products) && parsed.products.length > 0 ? parsed.products : INITIAL_PRODUCTS,
-      categories: Array.isArray(parsed.categories) && parsed.categories.length > 0 ? parsed.categories : INITIAL_CATEGORIES,
-      users: Array.isArray(parsed.users) && parsed.users.length > 0 ? parsed.users : INITIAL_USERS,
-      reviews: Array.isArray(parsed.reviews) ? parsed.reviews : INITIAL_REVIEWS,
-      orders: Array.isArray(parsed.orders) ? parsed.orders : INITIAL_ORDERS,
-      requests: Array.isArray(parsed.requests) ? parsed.requests : INITIAL_REQUESTS,
-      proposals: Array.isArray(parsed.proposals) ? parsed.proposals : INITIAL_PROPOSALS,
-      messages: Array.isArray(parsed.messages) ? parsed.messages : INITIAL_MESSAGES,
-      cart: Array.isArray(parsed.cart) ? parsed.cart : [],
-      wishlist: Array.isArray(parsed.wishlist) ? parsed.wishlist : [],
-    };
+    const raw = localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
-    return DEFAULT_PERSISTED;
+    return [];
   }
 }
 
@@ -89,9 +64,18 @@ export function getLicensePrice(basePrice: number, license: 'standard' | 'team' 
 }
 
 interface StoreContextValue {
+  // Backend readiness
+  isBackendConfigured: boolean;
+  authReady: boolean;
+  listingsLoading: boolean;
+  listingsError: string | null;
+
   // Navigation
   view: RouteView;
-  navigate: (view: RouteView, options?: { productId?: string; category?: string; search?: string; customProductId?: string }) => void;
+  navigate: (
+    view: RouteView,
+    options?: { productId?: string; category?: string; search?: string; customProductId?: string }
+  ) => void;
   selectedProductId: string | null;
   marketplaceCategory: string;
   setMarketplaceCategory: (cat: string) => void;
@@ -99,19 +83,16 @@ interface StoreContextValue {
   setMarketplaceSearch: (q: string) => void;
   customTargetProductId: string | null;
 
-  // Data
+  // Real Data
   products: Product[];
   categories: string[];
-  users: User[];
-  reviews: Review[];
-  orders: Order[];
-  requests: CustomRequest[];
-  proposals: Proposal[];
-  messages: Message[];
+  buyerOrders: Order[];
+  sellerOrders: Order[];
+  buyerRequests: CustomRequest[];
+  sellerRequests: CustomRequest[];
   cart: CartItem[];
   wishlist: string[];
-  role: Role;
-  currentUser: User | null;
+  currentUser: UserProfile | null;
 
   // Overlays
   authModalOpen: boolean;
@@ -127,49 +108,53 @@ interface StoreContextValue {
   requestConfirm: (opts: Omit<ConfirmState, 'isOpen'>) => void;
   closeConfirm: () => void;
 
-  // Actions
-  switchRole: (role: Role, openDashboard?: boolean) => void;
-  loginMock: (name: string, email: string, role: Role) => void;
-  logoutMock: () => void;
-  updateCurrentUser: (patch: Partial<User>) => void;
+  // Auth actions
+  signInWithGoogle: (preferredRole?: UserRole) => Promise<void>;
+  signInWithEmail: (email: string, password: string) => Promise<void>;
+  signUpWithEmail: (name: string, email: string, password: string, role: UserRole) => Promise<void>;
+  logout: () => Promise<void>;
+  updateCurrentUser: (patch: Partial<Pick<UserProfile, 'name' | 'company' | 'bio' | 'role' | 'payoutNote'>>) => Promise<void>;
 
+  // Cart & Wishlist (localStorage only)
   addToCart: (productId: string, license?: 'standard' | 'team' | 'extended') => void;
   removeFromCart: (productId: string, license: 'standard' | 'team' | 'extended') => void;
   updateCartQty: (productId: string, license: 'standard' | 'team' | 'extended', qty: number) => void;
   clearCart: () => void;
   cartCount: number;
   cartSubtotal: number;
-
   toggleWishlist: (productId: string) => void;
-  completeCheckout: (promoCode?: string) => Order;
 
-  addProduct: (input: Omit<Product, 'id' | 'rating' | 'reviewCount' | 'downloads' | 'lastUpdated' | 'status' | 'featured' | 'trending'>) => Product;
-  updateProduct: (id: string, patch: Partial<Product>) => void;
-  deleteProduct: (id: string) => void;
-  moderateProduct: (id: string, status: ProductStatus) => void;
-  toggleFeatured: (id: string) => void;
-
-  addReview: (productId: string, rating: number, comment: string) => void;
-  addCustomRequest: (input: Omit<CustomRequest, 'id' | 'status' | 'createdAt' | 'buyerId' | 'buyerName'>) => CustomRequest;
-  sendProposal: (input: { requestId: string; price: number; timeline: string; deliverables: string }) => Proposal;
-  respondToProposal: (proposalId: string, decision: 'Accepted' | 'Declined') => void;
-  sendMessage: (input: { threadId: string; recipientName: string; subject: string; body: string }) => void;
-
-  addCategory: (name: string) => void;
-  deleteCategory: (name: string) => void;
-  downloadProduct: (product: Product) => void;
-  resetDemoData: () => void;
+  // Real Firestore mutations
+  addProduct: (input: Omit<CreateListingInput, 'sellerId' | 'sellerName' | 'sellerTitle'>) => Promise<Product>;
+  deleteProduct: (id: string) => Promise<void>;
+  addCustomRequest: (input: Omit<CreateCustomRequestInput, 'buyerId' | 'buyerName' | 'buyerEmail'>) => Promise<CustomRequest>;
+  deleteCustomRequest: (id: string) => Promise<void>;
+  downloadListing: (product: Product) => void;
 }
 
 const StoreContext = createContext<StoreContextValue | null>(null);
 
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [state, setState] = useState<PersistedState>(() => loadState());
   const [view, setView] = useState<RouteView>('home');
-  const [selectedProductId, setSelectedProductId] = useState<string | null>(INITIAL_PRODUCTS[0].id);
+  const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
   const [marketplaceCategory, setMarketplaceCategory] = useState<string>('All');
   const [marketplaceSearch, setMarketplaceSearch] = useState<string>('');
   const [customTargetProductId, setCustomTargetProductId] = useState<string | null>(null);
+
+  const [products, setProducts] = useState<Product[]>([]);
+  const [listingsLoading, setListingsLoading] = useState<boolean>(isFirebaseConfigured);
+  const [listingsError, setListingsError] = useState<string | null>(null);
+
+  const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+  const [authReady, setAuthReady] = useState<boolean>(!isFirebaseConfigured);
+
+  const [buyerOrders, setBuyerOrders] = useState<Order[]>([]);
+  const [sellerOrders, setSellerOrders] = useState<Order[]>([]);
+  const [buyerRequests, setBuyerRequests] = useState<CustomRequest[]>([]);
+  const [sellerRequests, setSellerRequests] = useState<CustomRequest[]>([]);
+
+  const [cart, setCart] = useState<CartItem[]>(() => loadJsonArray<CartItem>(CART_STORAGE_KEY));
+  const [wishlist, setWishlist] = useState<string[]>(() => loadJsonArray<string>(WISHLIST_STORAGE_KEY));
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
@@ -177,20 +162,120 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
 
+  // Persist only cart and wishlist locally
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
     } catch {
-      // Ignore storage quota errors in restricted environments
+      // Ignore quota errors
     }
-  }, [state]);
+  }, [cart]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(WISHLIST_STORAGE_KEY, JSON.stringify(wishlist));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [wishlist]);
+
+  // Real-time connection check + public published listings subscription
+  useEffect(() => {
+    if (!isFirebaseConfigured) {
+      setListingsLoading(false);
+      setProducts([]);
+      return;
+    }
+    testFirestoreConnection();
+    setListingsLoading(true);
+    const unsub = subscribePublishedListings(
+      (items) => {
+        setProducts(items);
+        setListingsError(null);
+        setListingsLoading(false);
+      },
+      (errMessage) => {
+        setListingsError(errMessage);
+        setListingsLoading(false);
+      }
+    );
+    return unsub;
+  }, []);
+
+  // Firebase Auth listener
+  useEffect(() => {
+    if (!isFirebaseConfigured || !auth) {
+      setAuthReady(true);
+      return;
+    }
+    const unsub = onAuthStateChanged(auth, async (fbUser) => {
+      if (!fbUser) {
+        setCurrentUser(null);
+        setAuthReady(true);
+        return;
+      }
+      try {
+        const existing = await getUserProfile(fbUser.uid);
+        if (existing) {
+          setCurrentUser(existing);
+        } else {
+          const fresh: UserProfile = {
+            uid: fbUser.uid,
+            name: fbUser.displayName || fbUser.email?.split('@')[0] || 'Member',
+            email: fbUser.email || '',
+            role: 'buyer',
+            company: '',
+            photoURL: fbUser.photoURL || undefined,
+            joinedDate: new Date().toISOString().slice(0, 10),
+          };
+          await upsertUserProfile(fresh);
+          setCurrentUser(fresh);
+        }
+      } catch (err) {
+        console.error('Failed to load user profile:', err);
+        setCurrentUser({
+          uid: fbUser.uid,
+          name: fbUser.displayName || fbUser.email?.split('@')[0] || 'Member',
+          email: fbUser.email || '',
+          role: 'buyer',
+          company: '',
+          photoURL: fbUser.photoURL || undefined,
+          joinedDate: new Date().toISOString().slice(0, 10),
+        });
+      } finally {
+        setAuthReady(true);
+      }
+    });
+    return unsub;
+  }, []);
+
+  // Authenticated user's real-time requests & read-only orders
+  useEffect(() => {
+    if (!isFirebaseConfigured || !authReady || !currentUser?.uid) {
+      setBuyerRequests([]);
+      setSellerRequests([]);
+      setBuyerOrders([]);
+      setSellerOrders([]);
+      return;
+    }
+    const uid = currentUser.uid;
+    const unsubs = [
+      subscribeBuyerRequests(uid, setBuyerRequests),
+      subscribeSellerRequests(uid, setSellerRequests),
+      subscribeBuyerOrders(uid, setBuyerOrders),
+      subscribeSellerOrders(uid, setSellerOrders),
+    ];
+    return () => {
+      unsubs.forEach((u) => u());
+    };
+  }, [authReady, currentUser?.uid]);
 
   const pushToast = (type: Toast['type'], title: string, description?: string) => {
     const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     setToasts((prev) => [...prev.slice(-3), { id, type, title, description }]);
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3600);
+    }, 3800);
   };
 
   const dismissToast = (id: string) => {
@@ -207,7 +292,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     nextView: RouteView,
     options?: { productId?: string; category?: string; search?: string; customProductId?: string }
   ) => {
-    if (options?.productId) setSelectedProductId(options.productId);
+    if (options?.productId !== undefined) setSelectedProductId(options.productId);
     if (options?.category !== undefined) setMarketplaceCategory(options.category);
     if (options?.search !== undefined) setMarketplaceSearch(options.search);
     if (options?.customProductId !== undefined) setCustomTargetProductId(options.customProductId);
@@ -215,89 +300,109 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const switchRole = (role: Role, openDashboard = true) => {
-    const demoUser =
-      role === 'buyer'
-        ? state.users.find((u) => u.id === 'user-buyer-1') || INITIAL_USERS[0]
-        : role === 'seller'
-        ? state.users.find((u) => u.id === 'seller-1') || INITIAL_USERS[1]
-        : state.users.find((u) => u.id === 'user-admin-1') || INITIAL_USERS[5];
+  // ---------------- Auth Actions ----------------
 
-    setState((prev) => ({ ...prev, role, currentUser: demoUser }));
-    pushToast('info', `Switched to ${role.charAt(0).toUpperCase() + role.slice(1)} view`, `Viewing as ${demoUser.name}`);
-    if (openDashboard) {
-      setView('dashboard');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+  const signInWithGoogle = async (preferredRole: UserRole = 'buyer') => {
+    if (!auth || !googleProvider) {
+      pushToast('error', 'Backend not connected yet', 'Configure VITE_FIREBASE_* in .env to enable sign-in.');
+      return;
     }
+    const cred = await signInWithPopup(auth, googleProvider);
+    const existing = await getUserProfile(cred.user.uid);
+    if (!existing) {
+      const profile: UserProfile = {
+        uid: cred.user.uid,
+        name: cred.user.displayName || cred.user.email?.split('@')[0] || 'Member',
+        email: cred.user.email || '',
+        role: preferredRole,
+        company: '',
+        photoURL: cred.user.photoURL || undefined,
+        joinedDate: new Date().toISOString().slice(0, 10),
+      };
+      await upsertUserProfile(profile);
+      setCurrentUser(profile);
+    } else {
+      setCurrentUser(existing);
+    }
+    setAuthModalOpen(false);
+    pushToast('success', 'Signed in', `Welcome, ${cred.user.displayName || cred.user.email}`);
   };
 
-  const loginMock = (name: string, email: string, role: Role) => {
-    const newUser: User = {
-      id: role === 'seller' ? 'seller-1' : role === 'admin' ? 'user-admin-1' : 'user-buyer-1',
-      name: name.trim() || (role === 'seller' ? 'Marcus Chen' : 'Elena Rostova'),
+  const signInWithEmail = async (email: string, password: string) => {
+    if (!auth) {
+      pushToast('error', 'Backend not connected yet', 'Configure VITE_FIREBASE_* in .env to enable sign-in.');
+      return;
+    }
+    const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+    const profile = await getUserProfile(cred.user.uid);
+    if (profile) setCurrentUser(profile);
+    setAuthModalOpen(false);
+    pushToast('success', 'Signed in', cred.user.email || undefined);
+  };
+
+  const signUpWithEmail = async (name: string, email: string, password: string, role: UserRole) => {
+    if (!auth) {
+      pushToast('error', 'Backend not connected yet', 'Configure VITE_FIREBASE_* in .env to enable sign-up.');
+      return;
+    }
+    const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+    if (name.trim()) {
+      await updateProfile(cred.user, { displayName: name.trim() });
+    }
+    const profile: UserProfile = {
+      uid: cred.user.uid,
+      name: name.trim() || email.split('@')[0],
       email: email.trim(),
       role,
-      company: role === 'seller' ? 'Independent Studio' : 'Product Team',
+      company: '',
       joinedDate: new Date().toISOString().slice(0, 10),
-      verified: true,
-      plan: role === 'seller' ? 'Pro' : 'Starter',
     };
-    setState((prev) => ({
-      ...prev,
-      role,
-      currentUser: newUser,
-      users: prev.users.some((u) => u.email === newUser.email) ? prev.users : [newUser, ...prev.users],
-    }));
+    await upsertUserProfile(profile);
+    setCurrentUser(profile);
     setAuthModalOpen(false);
-    pushToast('success', `Welcome, ${newUser.name}`, `Signed in to your ${role} account.`);
-    setView('dashboard');
+    pushToast('success', 'Account created', `Welcome to SOFTIVANZA, ${profile.name}.`);
   };
 
-  const logoutMock = () => {
-    setState((prev) => ({ ...prev, currentUser: null }));
-    pushToast('info', 'Signed out', 'You can keep browsing or switch demo roles anytime.');
+  const logout = async () => {
+    if (!auth) return;
+    await signOut(auth);
+    setCurrentUser(null);
+    setView('home');
+    pushToast('info', 'Signed out');
   };
 
-  const updateCurrentUser = (patch: Partial<User>) => {
-    setState((prev) => {
-      if (!prev.currentUser) return prev;
-      const updated = { ...prev.currentUser, ...patch };
-      return {
-        ...prev,
-        currentUser: updated,
-        users: prev.users.map((u) => (u.id === updated.id ? updated : u)),
-      };
-    });
-    pushToast('success', 'Settings saved', 'Your profile preferences were updated.');
+  const updateCurrentUser = async (
+    patch: Partial<Pick<UserProfile, 'name' | 'company' | 'bio' | 'role' | 'payoutNote'>>
+  ) => {
+    if (!currentUser) return;
+    await updateUserProfileFields(currentUser.uid, patch);
+    setCurrentUser((prev) => (prev ? { ...prev, ...patch } : prev));
+    pushToast('success', 'Profile updated');
   };
+
+  // ---------------- Cart & Wishlist (localStorage only) ----------------
 
   const addToCart = (productId: string, license: 'standard' | 'team' | 'extended' = 'standard') => {
-    const product = state.products.find((p) => p.id === productId);
+    const product = products.find((p) => p.id === productId);
     if (!product) return;
 
-    setState((prev) => {
-      const existing = prev.cart.find((item) => item.productId === productId && item.license === license);
+    setCart((prev) => {
+      const existing = prev.find((item) => item.productId === productId && item.license === license);
       if (existing) {
-        return {
-          ...prev,
-          cart: prev.cart.map((item) =>
-            item.productId === productId && item.license === license
-              ? { ...item, quantity: item.quantity + 1 }
-              : item
-          ),
-        };
+        return prev.map((item) =>
+          item.productId === productId && item.license === license
+            ? { ...item, quantity: item.quantity + 1 }
+            : item
+        );
       }
-      return { ...prev, cart: [...prev.cart, { productId, license, quantity: 1 }] };
+      return [...prev, { productId, license, quantity: 1 }];
     });
 
-    pushToast('success', 'Added to cart', `${product.name} (${license.charAt(0).toUpperCase() + license.slice(1)})`);
+    pushToast('success', 'Saved to cart', `${product.name} (${license.charAt(0).toUpperCase() + license.slice(1)})`);
   };
 
   const removeFromCart = (productId: string, license: 'standard' | 'team' | 'extended') => {
-    setState((prev) => ({
-      ...prev,
-      cart: prev.cart.filter((item) => !(item.productId === productId && item.license === license)),
-    }));
+    setCart((prev) => prev.filter((item) => !(item.productId === productId && item.license === license)));
   };
 
   const updateCartQty = (productId: string, license: 'standard' | 'team' | 'extended', qty: number) => {
@@ -305,330 +410,105 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       removeFromCart(productId, license);
       return;
     }
-    setState((prev) => ({
-      ...prev,
-      cart: prev.cart.map((item) =>
+    setCart((prev) =>
+      prev.map((item) =>
         item.productId === productId && item.license === license ? { ...item, quantity: qty } : item
-      ),
-    }));
+      )
+    );
   };
 
-  const clearCart = () => setState((prev) => ({ ...prev, cart: [] }));
+  const clearCart = () => setCart([]);
 
   const cartCount = useMemo(
-    () => state.cart.reduce((sum, item) => sum + item.quantity, 0),
-    [state.cart]
+    () => cart.reduce((sum, item) => sum + item.quantity, 0),
+    [cart]
   );
 
   const cartSubtotal = useMemo(() => {
-    return state.cart.reduce((sum, item) => {
-      const prod = state.products.find((p) => p.id === item.productId);
+    return cart.reduce((sum, item) => {
+      const prod = products.find((p) => p.id === item.productId);
       if (!prod) return sum;
       return sum + getLicensePrice(prod.price, item.license) * item.quantity;
     }, 0);
-  }, [state.cart, state.products]);
+  }, [cart, products]);
 
   const toggleWishlist = (productId: string) => {
-    const product = state.products.find((p) => p.id === productId);
-    setState((prev) => {
-      const exists = prev.wishlist.includes(productId);
-      pushToast(
-        'info',
-        exists ? 'Removed from wishlist' : 'Saved to wishlist',
-        product?.name
-      );
-      return {
-        ...prev,
-        wishlist: exists ? prev.wishlist.filter((id) => id !== productId) : [productId, ...prev.wishlist],
-      };
+    const product = products.find((p) => p.id === productId);
+    setWishlist((prev) => {
+      const exists = prev.includes(productId);
+      pushToast('info', exists ? 'Removed from wishlist' : 'Saved to wishlist', product?.name);
+      return exists ? prev.filter((id) => id !== productId) : [productId, ...prev];
     });
   };
 
-  const completeCheckout = (promoCode?: string): Order => {
-    const items = state.cart.map((item) => {
-      const prod = state.products.find((p) => p.id === item.productId)!;
-      return {
-        productId: prod.id,
-        productName: prod.name,
-        license: item.license,
-        unitPrice: getLicensePrice(prod.price, item.license),
-        quantity: item.quantity,
-      };
-    });
-    const subtotal = items.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
-    const appliedPromo = promoCode?.trim().toUpperCase() === 'SOFT20' ? 'SOFT20' : undefined;
-    const discount = appliedPromo ? Number((subtotal * 0.2).toFixed(2)) : 0;
-    const total = Number(Math.max(0, subtotal - discount).toFixed(2));
-    const firstSellerId =
-      state.products.find((p) => p.id === items[0]?.productId)?.sellerId || 'seller-1';
+  // ---------------- Firestore Mutations ----------------
 
-    const order: Order = {
-      id: `ORD-${Math.floor(8500 + Math.random() * 1400)}`,
-      buyerId: state.currentUser?.id || 'user-buyer-1',
-      buyerName: state.currentUser?.name || 'Guest Buyer',
-      sellerId: firstSellerId,
-      items,
-      subtotal,
-      discount,
-      promoCode: appliedPromo,
-      total,
-      status: 'Completed',
-      date: new Date().toISOString().slice(0, 10),
-    };
-
-    setState((prev) => ({
-      ...prev,
-      orders: [order, ...prev.orders],
-      cart: [],
-      products: prev.products.map((p) => {
-        const bought = items.find((i) => i.productId === p.id);
-        return bought ? { ...p, downloads: p.downloads + bought.quantity } : p;
-      }),
-    }));
-
-    return order;
-  };
-
-  const addProduct = (
-    input: Omit<Product, 'id' | 'rating' | 'reviewCount' | 'downloads' | 'lastUpdated' | 'status' | 'featured' | 'trending'>
-  ): Product => {
-    const newProduct: Product = {
+  const addProduct = async (
+    input: Omit<CreateListingInput, 'sellerId' | 'sellerName' | 'sellerTitle'>
+  ): Promise<Product> => {
+    if (!isFirebaseConfigured) {
+      throw new Error('Backend not connected yet. Configure Firebase in .env to publish listings.');
+    }
+    if (!currentUser) {
+      throw new Error('Please sign in to publish a listing.');
+    }
+    const created = await createListing({
       ...input,
-      id: `prod-${Date.now().toString(36)}`,
-      rating: 5.0,
-      reviewCount: 0,
-      downloads: 0,
-      lastUpdated: new Date().toISOString().slice(0, 10),
-      status: 'approved', // Immediately visible in Marketplace & Seller dashboard for instant demo feedback
-      featured: false,
-      trending: true,
-    };
-    setState((prev) => ({ ...prev, products: [newProduct, ...prev.products] }));
-    pushToast('success', 'Software published', `${newProduct.name} is now live in the Marketplace.`);
-    return newProduct;
-  };
-
-  const updateProduct = (id: string, patch: Partial<Product>) => {
-    setState((prev) => ({
-      ...prev,
-      products: prev.products.map((p) =>
-        p.id === id ? { ...p, ...patch, lastUpdated: new Date().toISOString().slice(0, 10) } : p
-      ),
-    }));
-    pushToast('success', 'Listing updated');
-  };
-
-  const deleteProduct = (id: string) => {
-    const prod = state.products.find((p) => p.id === id);
-    setState((prev) => ({
-      ...prev,
-      products: prev.products.filter((p) => p.id !== id),
-      wishlist: prev.wishlist.filter((wid) => wid !== id),
-      cart: prev.cart.filter((c) => c.productId !== id),
-    }));
-    pushToast('info', 'Listing removed', prod?.name);
-  };
-
-  const moderateProduct = (id: string, status: ProductStatus) => {
-    setState((prev) => ({
-      ...prev,
-      products: prev.products.map((p) => (p.id === id ? { ...p, status } : p)),
-    }));
-    pushToast(
-      status === 'approved' ? 'success' : 'info',
-      status === 'approved' ? 'Product approved' : 'Product rejected'
-    );
-  };
-
-  const toggleFeatured = (id: string) => {
-    setState((prev) => ({
-      ...prev,
-      products: prev.products.map((p) => (p.id === id ? { ...p, featured: !p.featured } : p)),
-    }));
-    pushToast('info', 'Featured status updated');
-  };
-
-  const addReview = (productId: string, rating: number, comment: string) => {
-    const review: Review = {
-      id: `rev-${Date.now().toString(36)}`,
-      productId,
-      authorName: state.currentUser?.name || 'Elena Rostova',
-      authorRole: state.currentUser?.company || 'Verified Buyer',
-      rating,
-      comment: comment.trim(),
-      date: new Date().toISOString().slice(0, 10),
-    };
-    setState((prev) => {
-      const nextReviews = [review, ...prev.reviews];
-      const prodReviews = nextReviews.filter((r) => r.productId === productId);
-      const avg = prodReviews.reduce((s, r) => s + r.rating, 0) / prodReviews.length;
-      return {
-        ...prev,
-        reviews: nextReviews,
-        products: prev.products.map((p) =>
-          p.id === productId
-            ? { ...p, rating: Number(avg.toFixed(1)), reviewCount: p.reviewCount + 1 }
-            : p
-        ),
-      };
+      sellerId: currentUser.uid,
+      sellerName: currentUser.name || currentUser.email,
+      sellerTitle: currentUser.company || '',
     });
-    pushToast('success', 'Review submitted', 'Thanks for sharing feedback with the community.');
+    pushToast('success', 'Listing published', `${created.name} is now live in the Marketplace.`);
+    return created;
   };
 
-  const addCustomRequest = (
-    input: Omit<CustomRequest, 'id' | 'status' | 'createdAt' | 'buyerId' | 'buyerName'>
-  ): CustomRequest => {
-    const req: CustomRequest = {
+  const deleteProduct = async (id: string) => {
+    await removeListing(id);
+    setCart((prev) => prev.filter((c) => c.productId !== id));
+    setWishlist((prev) => prev.filter((w) => w !== id));
+    pushToast('info', 'Listing deleted');
+  };
+
+  const addCustomRequest = async (
+    input: Omit<CreateCustomRequestInput, 'buyerId' | 'buyerName' | 'buyerEmail'>
+  ): Promise<CustomRequest> => {
+    if (!isFirebaseConfigured) {
+      throw new Error('Backend not connected yet. Configure Firebase in .env to submit requests.');
+    }
+    if (!currentUser) {
+      throw new Error('Please sign in to submit a customization request.');
+    }
+    const created = await createCustomRequestDoc({
       ...input,
-      id: `REQ-${Math.floor(2100 + Math.random() * 890)}`,
-      buyerId: state.currentUser?.id || 'user-buyer-1',
-      buyerName: state.currentUser?.name || 'Elena Rostova',
-      sellerId: input.sellerId || 'seller-1',
-      status: 'Open',
-      createdAt: new Date().toISOString().slice(0, 10),
-    };
-    setState((prev) => ({ ...prev, requests: [req, ...prev.requests] }));
-    pushToast('success', `Request ${req.id} submitted`, 'Sellers can now review your scope and send proposals.');
-    return req;
+      buyerId: currentUser.uid,
+      buyerName: currentUser.name || currentUser.email,
+      buyerEmail: currentUser.email,
+    });
+    pushToast('success', 'Request submitted', `Saved under ID ${created.id.slice(0, 8)}.`);
+    return created;
   };
 
-  const sendProposal = (input: {
-    requestId: string;
-    price: number;
-    timeline: string;
-    deliverables: string;
-  }): Proposal => {
-    const targetReq = state.requests.find((r) => r.id === input.requestId);
-    const proposal: Proposal = {
-      id: `PROP-${Math.floor(520 + Math.random() * 470)}`,
-      requestId: input.requestId,
-      requestTitle: targetReq?.title || 'Customization request',
-      sellerId: 'seller-1',
-      sellerName: state.role === 'seller' && state.currentUser ? state.currentUser.name : 'Marcus Chen',
-      buyerId: targetReq?.buyerId || 'user-buyer-1',
-      price: input.price,
-      timeline: input.timeline,
-      deliverables: input.deliverables,
-      status: 'Pending',
-      createdAt: new Date().toISOString().slice(0, 10),
-    };
-    setState((prev) => ({
-      ...prev,
-      proposals: [proposal, ...prev.proposals],
-      requests: prev.requests.map((r) =>
-        r.id === input.requestId ? { ...r, status: 'Proposal Sent' } : r
-      ),
-      messages: [
-        {
-          id: `msg-${Date.now().toString(36)}`,
-          threadId: input.requestId,
-          senderName: proposal.sellerName,
-          senderRole: 'seller',
-          recipientName: targetReq?.buyerName || 'Elena Rostova',
-          subject: `New proposal ${proposal.id}: ${proposal.requestTitle}`,
-          body: `Sent a proposal for $${proposal.price.toLocaleString()} (${proposal.timeline}). Deliverables: ${proposal.deliverables}`,
-          timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
-          read: false,
-        },
-        ...prev.messages,
-      ],
-    }));
-    pushToast('success', `Proposal ${proposal.id} sent`, 'The buyer will see it in their dashboard.');
-    return proposal;
+  const deleteCustomRequest = async (id: string) => {
+    await deleteCustomRequestDoc(id);
+    pushToast('info', 'Request deleted');
   };
 
-  const respondToProposal = (proposalId: string, decision: 'Accepted' | 'Declined') => {
-    const prop = state.proposals.find((p) => p.id === proposalId);
-    setState((prev) => ({
-      ...prev,
-      proposals: prev.proposals.map((p) => (p.id === proposalId ? { ...p, status: decision } : p)),
-      requests: prop
-        ? prev.requests.map((r) =>
-            r.id === prop.requestId
-              ? { ...r, status: decision === 'Accepted' ? 'In Progress' : 'Open' }
-              : r
-          )
-        : prev.requests,
-    }));
-    pushToast(
-      decision === 'Accepted' ? 'success' : 'info',
-      `Proposal ${decision.toLowerCase()}`,
-      prop ? `${prop.id} — ${prop.requestTitle}` : undefined
-    );
-  };
-
-  const sendMessage = (input: { threadId: string; recipientName: string; subject: string; body: string }) => {
-    const msg: Message = {
-      id: `msg-${Date.now().toString(36)}`,
-      threadId: input.threadId,
-      senderName: state.currentUser?.name || (state.role === 'seller' ? 'Marcus Chen' : 'Elena Rostova'),
-      senderRole: state.role,
-      recipientName: input.recipientName,
-      subject: input.subject,
-      body: input.body.trim(),
-      timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
-      read: true,
-    };
-    setState((prev) => ({ ...prev, messages: [msg, ...prev.messages] }));
-    pushToast('success', 'Message sent', `Delivered to ${input.recipientName}`);
-  };
-
-  const addCategory = (name: string) => {
-    const clean = name.trim();
-    if (!clean) return;
-    if (state.categories.some((c) => c.toLowerCase() === clean.toLowerCase())) {
-      pushToast('error', 'Category already exists');
+  const downloadListing = (product: Product) => {
+    if (!product.demoUrl) {
+      pushToast('info', 'No direct download URL provided', 'Ask the creator via a customization request.');
       return;
     }
-    setState((prev) => ({ ...prev, categories: [...prev.categories, clean] }));
-    pushToast('success', 'Category added', clean);
-  };
-
-  const deleteCategory = (name: string) => {
-    setState((prev) => ({ ...prev, categories: prev.categories.filter((c) => c !== name) }));
-    pushToast('info', 'Category removed', name);
-  };
-
-  const downloadProduct = (product: Product) => {
-    const blob = new Blob(
-      [
-        `SOFTIVANZA Package Receipt\n`,
-        `Product: ${product.name} v${product.version}\n`,
-        `Category: ${product.category}\n`,
-        `Seller: ${product.sellerName} (${product.sellerTitle})\n`,
-        `Stack: ${product.techStack.join(', ')}\n`,
-        `License: ${product.isFree ? 'Free / Commercial Friendly' : 'Verified SOFTIVANZA License'}\n`,
-        `Note: This is a prototype download package generated for demo verification.\n`,
-      ],
-      { type: 'text/plain;charset=utf-8' }
-    );
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${product.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-v${product.version}.txt`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-
-    setState((prev) => ({
-      ...prev,
-      products: prev.products.map((p) =>
-        p.id === product.id ? { ...p, downloads: p.downloads + 1 } : p
-      ),
-    }));
-    pushToast('success', 'Download started', `${product.name} v${product.version}`);
-  };
-
-  const resetDemoData = () => {
-    localStorage.removeItem(STORAGE_KEY);
-    setState(DEFAULT_PERSISTED);
-    pushToast('info', 'Demo data reset', 'Restored original SOFTIVANZA sample catalog.');
+    recordListingDownload(product.id);
+    window.open(product.demoUrl, '_blank', 'noopener,noreferrer');
   };
 
   return (
     <StoreContext.Provider
       value={{
+        isBackendConfigured: isFirebaseConfigured,
+        authReady,
+        listingsLoading,
+        listingsError,
         view,
         navigate,
         selectedProductId,
@@ -637,18 +517,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         marketplaceSearch,
         setMarketplaceSearch,
         customTargetProductId,
-        products: state.products,
-        categories: state.categories,
-        users: state.users,
-        reviews: state.reviews,
-        orders: state.orders,
-        requests: state.requests,
-        proposals: state.proposals,
-        messages: state.messages,
-        cart: state.cart,
-        wishlist: state.wishlist,
-        role: state.role,
-        currentUser: state.currentUser,
+        products,
+        categories: CATEGORIES,
+        buyerOrders,
+        sellerOrders,
+        buyerRequests,
+        sellerRequests,
+        cart,
+        wishlist,
+        currentUser,
         authModalOpen,
         setAuthModalOpen,
         cartOpen,
@@ -661,9 +538,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         confirmState,
         requestConfirm,
         closeConfirm,
-        switchRole,
-        loginMock,
-        logoutMock,
+        signInWithGoogle,
+        signInWithEmail,
+        signUpWithEmail,
+        logout,
         updateCurrentUser,
         addToCart,
         removeFromCart,
@@ -672,21 +550,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         cartCount,
         cartSubtotal,
         toggleWishlist,
-        completeCheckout,
         addProduct,
-        updateProduct,
         deleteProduct,
-        moderateProduct,
-        toggleFeatured,
-        addReview,
         addCustomRequest,
-        sendProposal,
-        respondToProposal,
-        sendMessage,
-        addCategory,
-        deleteCategory,
-        downloadProduct,
-        resetDemoData,
+        deleteCustomRequest,
+        downloadListing,
       }}
     >
       {children}

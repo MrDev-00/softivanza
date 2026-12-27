@@ -1,0 +1,175 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalUrl(val, maxLen) {
+      return val is string && val.size() <= maxLen &&
+        (val.size() == 0 || val.matches('^https?://.*'));
+    }
+
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'role', 'joinedDate'])
+        && data.keys().hasOnly([
+          'uid', 'name', 'email', 'role', 'company', 'bio',
+          'photoURL', 'joinedDate', 'payoutNote', 'updatedAt'
+        ])
+        && data.uid == userId
+        && isValidString(data.name, 1, 80)
+        && isValidString(data.email, 3, 160)
+        && data.role in ['buyer', 'seller']
+        && (!('company' in data) || isValidString(data.company, 0, 100))
+        && (!('bio' in data) || isValidString(data.bio, 0, 400))
+        && (!('photoURL' in data) || isValidOptionalUrl(data.photoURL, 500))
+        && isValidString(data.joinedDate, 4, 20)
+        && (!('payoutNote' in data) || isValidString(data.payoutNote, 0, 120));
+    }
+
+    function isValidListing(data) {
+      return data.keys().hasAll([
+          'name', 'tagline', 'description', 'category', 'price', 'isFree',
+          'platform', 'techStack', 'features', 'rating', 'reviewCount',
+          'downloads', 'sellerId', 'sellerName', 'sellerTitle', 'version',
+          'lastUpdated', 'visualPreset', 'status', 'customizable', 'avgCustomDays'
+        ])
+        && data.keys().hasOnly([
+          'name', 'tagline', 'description', 'category', 'price', 'isFree',
+          'platform', 'techStack', 'features', 'rating', 'reviewCount',
+          'downloads', 'sellerId', 'sellerName', 'sellerTitle', 'version',
+          'lastUpdated', 'coverImage', 'visualPreset', 'status', 'demoUrl',
+          'customizable', 'avgCustomDays', 'createdAt'
+        ])
+        && isValidString(data.name, 2, 100)
+        && isValidString(data.tagline, 4, 180)
+        && isValidString(data.description, 10, 4000)
+        && isValidString(data.category, 1, 40)
+        && data.price is number && data.price >= 0 && data.price <= 100000
+        && data.isFree is bool
+        && data.platform is list && data.platform.size() >= 1 && data.platform.size() <= 5
+        && data.platform[0] is string
+        && data.techStack is list && data.techStack.size() <= 12
+        && data.features is list && data.features.size() <= 20
+        && data.rating is number && data.rating >= 0 && data.rating <= 5
+        && data.reviewCount is number && data.reviewCount >= 0
+        && data.downloads is number && data.downloads >= 0
+        && data.sellerId == request.auth.uid
+        && isValidString(data.sellerName, 1, 80)
+        && isValidString(data.sellerTitle, 0, 100)
+        && isValidString(data.version, 1, 24)
+        && isValidString(data.lastUpdated, 4, 20)
+        && (!('coverImage' in data) || isValidOptionalUrl(data.coverImage, 600))
+        && (!('demoUrl' in data) || isValidOptionalUrl(data.demoUrl, 400))
+        && isValidString(data.visualPreset, 1, 40)
+        && data.status in ['published', 'draft']
+        && data.customizable is bool
+        && isValidString(data.avgCustomDays, 1, 40);
+    }
+
+    function isValidCustomRequest(data) {
+      return data.keys().hasAll([
+          'type', 'buyerId', 'buyerName', 'title', 'description',
+          'budget', 'timeline', 'integrations', 'status', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'type', 'productId', 'productName', 'buyerId', 'buyerName',
+          'buyerEmail', 'sellerId', 'title', 'description', 'budget',
+          'timeline', 'integrations', 'status', 'createdAt'
+        ])
+        && data.type in ['customize', 'new']
+        && data.buyerId == request.auth.uid
+        && isValidString(data.buyerName, 1, 80)
+        && (!('buyerEmail' in data) || isValidString(data.buyerEmail, 0, 160))
+        && (!('productId' in data) || isValidString(data.productId, 0, 128))
+        && (!('productName' in data) || isValidString(data.productName, 0, 120))
+        && (!('sellerId' in data) || isValidString(data.sellerId, 0, 128))
+        && isValidString(data.title, 3, 140)
+        && isValidString(data.description, 10, 3000)
+        && isValidString(data.budget, 1, 60)
+        && isValidString(data.timeline, 1, 60)
+        && data.integrations is list && data.integrations.size() <= 10
+        && data.status in ['Open', 'In Review', 'Completed', 'Closed']
+        && isValidString(data.createdAt, 4, 20);
+    }
+
+    // Users: private PII — owner read & write only
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) && isOwner(userId) && isValidUser(request.resource.data, userId);
+      allow update: if isValidId(userId) && isOwner(userId)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['name', 'company', 'bio', 'photoURL', 'role', 'payoutNote', 'updatedAt'])
+        && request.resource.data.role in ['buyer', 'seller'];
+      allow delete: if false;
+    }
+
+    // Listings: public read for published listings, owner-only write
+    match /listings/{listingId} {
+      allow get: if isValidId(listingId) && (
+        resource.data.status == 'published' ||
+        (isSignedIn() && resource.data.sellerId == request.auth.uid)
+      );
+      allow list: if resource.data.status == 'published'
+        || (isSignedIn() && resource.data.sellerId == request.auth.uid);
+      allow create: if isValidId(listingId) && isSignedIn() && isValidListing(request.resource.data);
+      allow update: if isValidId(listingId) && isSignedIn()
+        && resource.data.sellerId == request.auth.uid
+        && request.resource.data.sellerId == resource.data.sellerId
+        && isValidListing(request.resource.data);
+      allow delete: if isValidId(listingId) && isSignedIn() && resource.data.sellerId == request.auth.uid;
+    }
+
+    // Custom requests: authenticated create, buyer or targeted seller can read
+    match /customRequests/{requestId} {
+      allow get: if isValidId(requestId) && isSignedIn() && (
+        resource.data.buyerId == request.auth.uid ||
+        resource.data.sellerId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        resource.data.buyerId == request.auth.uid ||
+        resource.data.sellerId == request.auth.uid
+      );
+      allow create: if isValidId(requestId) && isSignedIn() && isValidCustomRequest(request.resource.data);
+      allow update: if isValidId(requestId) && isSignedIn()
+        && resource.data.buyerId == request.auth.uid
+        && request.resource.data.buyerId == resource.data.buyerId
+        && isValidCustomRequest(request.resource.data);
+      allow delete: if isValidId(requestId) && isSignedIn() && resource.data.buyerId == request.auth.uid;
+    }
+
+    // Orders: read-only for participants; NO public or client-side writes until payment server is live
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isSignedIn() && (
+        resource.data.buyerId == request.auth.uid ||
+        resource.data.sellerId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        resource.data.buyerId == request.auth.uid ||
+        resource.data.sellerId == request.auth.uid
+      );
+      allow create, update, delete: if false;
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

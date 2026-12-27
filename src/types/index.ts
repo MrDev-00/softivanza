@@ -1,4 +1,4 @@
-export type Role = 'buyer' | 'seller' | 'admin';
+export type UserRole = 'buyer' | 'seller';
 
 export type RouteView =
   | 'home'
@@ -9,7 +9,7 @@ export type RouteView =
   | 'custom'
   | 'dashboard';
 
-export type ProductStatus = 'approved' | 'pending' | 'rejected';
+export type ListingStatus = 'published' | 'draft';
 
 export type VisualPreset =
   | 'ai-copilot'
@@ -24,16 +24,6 @@ export type VisualPreset =
   | 'billing-portal'
   | 'security-vault'
   | 'support-desk';
-
-export interface Review {
-  id: string;
-  productId: string;
-  authorName: string;
-  authorRole: string;
-  rating: number;
-  comment: string;
-  date: string;
-}
 
 export interface LicenseOption {
   id: 'standard' | 'team' | 'extended';
@@ -59,32 +49,27 @@ export interface Product {
   sellerId: string;
   sellerName: string;
   sellerTitle: string;
-  sellerRating: number;
   version: string;
   lastUpdated: string;
   coverImage?: string;
   visualPreset: VisualPreset;
-  status: ProductStatus;
-  featured: boolean;
-  trending: boolean;
+  status: ListingStatus;
   demoUrl: string;
   customizable: boolean;
   avgCustomDays: string;
+  createdAt?: string;
 }
 
-export interface User {
-  id: string;
+export interface UserProfile {
+  uid: string;
   name: string;
   email: string;
-  role: Role;
+  role: UserRole;
   company: string;
-  joinedDate: string;
-  verified: boolean;
-  plan: 'Starter' | 'Pro' | 'Business';
   bio?: string;
-  payoutMethod?: string;
-  totalSpent?: number;
-  totalEarned?: number;
+  photoURL?: string;
+  joinedDate: string;
+  payoutNote?: string;
 }
 
 export interface CartItem {
@@ -108,14 +93,12 @@ export interface Order {
   sellerId: string;
   items: OrderItem[];
   subtotal: number;
-  discount: number;
-  promoCode?: string;
   total: number;
   status: 'Completed' | 'Processing' | 'Refunded';
   date: string;
 }
 
-export type RequestStatus = 'Open' | 'Proposal Sent' | 'In Progress' | 'Completed' | 'Declined';
+export type RequestStatus = 'Open' | 'In Review' | 'Completed' | 'Closed';
 
 export interface CustomRequest {
   id: string;
@@ -124,6 +107,7 @@ export interface CustomRequest {
   productName?: string;
   buyerId: string;
   buyerName: string;
+  buyerEmail?: string;
   sellerId?: string;
   title: string;
   description: string;
@@ -132,32 +116,6 @@ export interface CustomRequest {
   integrations: string[];
   status: RequestStatus;
   createdAt: string;
-}
-
-export interface Proposal {
-  id: string;
-  requestId: string;
-  requestTitle: string;
-  sellerId: string;
-  sellerName: string;
-  buyerId: string;
-  price: number;
-  timeline: string;
-  deliverables: string;
-  status: 'Pending' | 'Accepted' | 'Declined';
-  createdAt: string;
-}
-
-export interface Message {
-  id: string;
-  threadId: string;
-  senderName: string;
-  senderRole: Role;
-  recipientName: string;
-  subject: string;
-  body: string;
-  timestamp: string;
-  read: boolean;
 }
 
 export interface Toast {

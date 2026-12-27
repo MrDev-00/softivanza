@@ -1,44 +1,34 @@
 import React, { useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { COMPARISON_ROWS, PRICING_PLANS } from '../data/mockData';
+import { COMPARISON_ROWS, PRICING_PLANS } from '../data/catalog';
 
 const PRICING_FAQS = [
   {
-    q: 'Can I switch plans or cancel anytime?',
-    a: 'Yes. Upgrades apply immediately with lower marketplace fees, and you can downgrade at the end of any billing cycle with zero lock-in.',
+    q: 'Are paid plans billed right now?',
+    a: 'No. Pro and Business plans are marked Coming soon until online billing is enabled. Everyone can start on Starter for $0.',
   },
   {
-    q: 'Do marketplace fees apply to free downloads?',
-    a: 'No. Free tools and open-source utilities cost $0 to distribute on every tier, including Starter.',
-  },
-  {
-    q: 'How are customization proposal payouts handled?',
-    a: 'Custom engineering proposals use the same transparent platform fee as your active plan so studios keep 95–98% of project revenue.',
+    q: 'Can I list free software on Starter?',
+    a: 'Yes. Once your Firebase backend is connected, signed-in creators can publish free or paid software listings on Starter.',
   },
 ];
 
 export const PricingView: React.FC = () => {
-  const { updateCurrentUser, pushToast } = useStore();
+  const { currentUser, setAuthModalOpen, navigate } = useStore();
   const [annual, setAnnual] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
-
-  const handleSelectPlan = (name: string) => {
-    updateCurrentUser({ plan: name as 'Starter' | 'Pro' | 'Business' });
-    pushToast('success', `${name} plan selected`, `Demo workspace updated to ${name} (${annual ? 'annual' : 'monthly'} billing).`);
-  };
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-2xl text-center">
         <h1 className="text-3xl font-bold tracking-tight text-white sm:text-5xl">
-          Simple, creator-friendly pricing
+          Simple, transparent pricing
         </h1>
         <p className="mt-3 text-base text-slate-400">
-          Start free as a buyer or solo maker. Upgrade when your sales and customization revenue grow.
+          Starter is free during early access. Paid plans will launch once billing goes live.
         </p>
 
-        {/* Billing Toggle */}
         <div className="mt-8 inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#121622] p-1">
           <button
             type="button"
@@ -56,12 +46,11 @@ export const PricingView: React.FC = () => {
               annual ? 'bg-[#795BFF] text-white' : 'text-slate-400 hover:text-white'
             }`}
           >
-            Annual (save 20%)
+            Annual (planned)
           </button>
         </div>
       </div>
 
-      {/* Plans */}
       <div className="mt-12 grid gap-6 lg:grid-cols-3">
         {PRICING_PLANS.map((plan) => {
           const price = annual ? plan.annual : plan.monthly;
@@ -70,14 +59,14 @@ export const PricingView: React.FC = () => {
               key={plan.id}
               className={`flex flex-col rounded-2xl p-7 ${
                 plan.highlight
-                  ? 'border border-[#795BFF]/60 bg-gradient-to-b from-[#1C1A36] to-[#151925] shadow-[0_0_50px_rgba(121,91,255,0.16)]'
+                  ? 'border border-[#795BFF]/60 bg-gradient-to-b from-[#1C1A36] to-[#151925]'
                   : 'surface-card'
               }`}
             >
               <div className="flex items-center justify-between">
                 <h2 className="text-lg font-semibold text-white">{plan.name}</h2>
-                {plan.highlight && (
-                  <span className="text-xs font-semibold text-[#B8AAFF]">Most popular</span>
+                {plan.comingSoon && (
+                  <span className="text-xs font-medium text-amber-300">Coming soon</span>
                 )}
               </div>
               <div className="mt-1 text-xs text-slate-400">{plan.audience}</div>
@@ -92,14 +81,15 @@ export const PricingView: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => handleSelectPlan(plan.name)}
-                className={`mt-6 w-full rounded-xl py-2.5 text-sm font-semibold transition-all cursor-pointer ${
-                  plan.highlight
-                    ? 'accent-gradient text-white hover:opacity-90'
-                    : 'border border-white/[0.12] bg-white/[0.04] text-white hover:bg-white/[0.09]'
+                disabled={plan.comingSoon}
+                onClick={() => (currentUser ? navigate('upload') : setAuthModalOpen(true))}
+                className={`mt-6 w-full rounded-xl py-2.5 text-sm font-semibold transition-all ${
+                  plan.comingSoon
+                    ? 'border border-white/[0.08] bg-white/[0.03] text-slate-400 cursor-not-allowed'
+                    : 'accent-gradient text-white hover:opacity-90 cursor-pointer'
                 }`}
               >
-                {plan.cta}
+                {plan.comingSoon ? 'Coming soon' : currentUser ? 'Go to Upload' : plan.cta}
               </button>
 
               <ul className="mt-7 space-y-3 border-t border-white/[0.07] pt-6 text-sm text-slate-300">
@@ -115,7 +105,6 @@ export const PricingView: React.FC = () => {
         })}
       </div>
 
-      {/* Comparison Matrix */}
       <div className="mt-16 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#151925]">
         <div className="border-b border-white/[0.07] px-6 py-4">
           <h3 className="text-base font-semibold text-white">Plan comparison</h3>
@@ -134,9 +123,9 @@ export const PricingView: React.FC = () => {
               {COMPARISON_ROWS.map((row) => (
                 <tr key={row.label} className="hover:bg-white/[0.02]">
                   <td className="px-6 py-3.5 font-medium text-white">{row.label}</td>
-                  <td className="px-6 py-3.5 text-slate-400 tabular-nums">{row.starter}</td>
-                  <td className="px-6 py-3.5 font-medium text-white tabular-nums">{row.pro}</td>
-                  <td className="px-6 py-3.5 text-slate-300 tabular-nums">{row.business}</td>
+                  <td className="px-6 py-3.5 text-slate-300">{row.starter}</td>
+                  <td className="px-6 py-3.5 text-slate-400">{row.pro}</td>
+                  <td className="px-6 py-3.5 text-slate-400">{row.business}</td>
                 </tr>
               ))}
             </tbody>
@@ -144,7 +133,6 @@ export const PricingView: React.FC = () => {
         </div>
       </div>
 
-      {/* Pricing FAQ */}
       <div className="mx-auto mt-16 max-w-3xl">
         <h3 className="text-center text-2xl font-bold text-white">Pricing FAQ</h3>
         <div className="mt-6 divide-y divide-white/[0.07] rounded-2xl border border-white/[0.07] bg-[#151925]">

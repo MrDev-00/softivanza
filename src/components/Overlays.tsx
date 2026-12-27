@@ -2,17 +2,16 @@ import React, { useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  Clock,
   Info,
   Minus,
   Plus,
-  ShieldCheck,
   ShoppingBag,
-  Tag,
   Trash2,
   X,
 } from 'lucide-react';
 import { getLicensePrice, useStore } from '../context/StoreContext';
-import { Order, Role } from '../types';
+import { UserRole } from '../types';
 import { ProductVisual } from './ProductVisual';
 
 export const ToastStack: React.FC = () => {
@@ -112,7 +111,9 @@ export const CartDrawer: React.FC = () => {
           <div className="flex items-center gap-2.5">
             <ShoppingBag className="h-5 w-5 text-[#9B87FF]" />
             <h2 className="text-base font-semibold text-white">Your Cart</h2>
-            <span className="font-mono text-xs text-slate-400 tabular-nums">({cart.reduce((s, i) => s + i.quantity, 0)})</span>
+            <span className="font-mono text-xs text-slate-400 tabular-nums">
+              ({cart.reduce((s, i) => s + i.quantity, 0)})
+            </span>
           </div>
           <button
             type="button"
@@ -132,7 +133,7 @@ export const CartDrawer: React.FC = () => {
               </div>
               <h3 className="mt-4 text-sm font-semibold text-white">Your cart is empty</h3>
               <p className="mt-1 max-w-[240px] text-xs text-slate-400">
-                Browse ready-made SaaS kits, AI workflows, and developer tools to add licenses.
+                Items you save to your cart are stored locally in your browser.
               </p>
               <button
                 type="button"
@@ -149,7 +150,23 @@ export const CartDrawer: React.FC = () => {
             <div className="space-y-4">
               {cart.map((item) => {
                 const product = products.find((p) => p.id === item.productId);
-                if (!product) return null;
+                if (!product) {
+                  return (
+                    <div
+                      key={`${item.productId}-${item.license}`}
+                      className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-[#151925] p-3 text-xs text-slate-400"
+                    >
+                      <span>Listing unavailable</span>
+                      <button
+                        type="button"
+                        onClick={() => removeFromCart(item.productId, item.license)}
+                        className="text-rose-400 hover:underline cursor-pointer"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  );
+                }
                 const unitPrice = getLicensePrice(product.price, item.license);
                 return (
                   <div
@@ -207,13 +224,13 @@ export const CartDrawer: React.FC = () => {
         {cart.length > 0 && (
           <div className="border-t border-white/[0.07] bg-[#0A0D16] px-6 py-5">
             <div className="flex items-center justify-between text-sm">
-              <span className="text-slate-400">Subtotal</span>
+              <span className="text-slate-400">Estimated subtotal</span>
               <span className="font-mono text-base font-semibold text-white tabular-nums">
                 ${cartSubtotal.toLocaleString()}
               </span>
             </div>
-            <p className="mt-1 text-xs text-slate-500">
-              Use code <span className="font-mono text-[#9B87FF]">SOFT20</span> at checkout for 20% off.
+            <p className="mt-1 text-xs text-amber-300/90">
+              Checkout coming soon — no payments are collected yet.
             </p>
             <button
               type="button"
@@ -221,9 +238,9 @@ export const CartDrawer: React.FC = () => {
                 setCartOpen(false);
                 setCheckoutOpen(true);
               }}
-              className="mt-4 w-full rounded-lg accent-gradient py-2.5 text-sm font-semibold text-white shadow-[0_0_24px_rgba(121,91,255,0.3)] hover:opacity-90 transition-opacity cursor-pointer"
+              className="mt-4 w-full rounded-lg border border-white/[0.12] bg-white/[0.06] py-2.5 text-sm font-semibold text-slate-200 hover:bg-white/[0.1] cursor-pointer"
             >
-              Proceed to Checkout
+              Checkout coming soon
             </button>
           </div>
         )}
@@ -233,251 +250,105 @@ export const CartDrawer: React.FC = () => {
 };
 
 export const CheckoutModal: React.FC = () => {
-  const {
-    checkoutOpen,
-    setCheckoutOpen,
-    cart,
-    products,
-    cartSubtotal,
-    completeCheckout,
-    pushToast,
-    navigate,
-    switchRole,
-  } = useStore();
-
-  const [promoInput, setPromoInput] = useState('');
-  const [appliedPromo, setAppliedPromo] = useState<string | null>(null);
-  const [cardName, setCardName] = useState('Elena Rostova');
-  const [cardEmail, setCardEmail] = useState('elena@northline.io');
-  const [cardNumber, setCardNumber] = useState('4242 •••• •••• 4242');
-  const [completedOrder, setCompletedOrder] = useState<Order | null>(null);
-
+  const { checkoutOpen, setCheckoutOpen, navigate } = useStore();
   if (!checkoutOpen) return null;
-
-  const discount = appliedPromo === 'SOFT20' ? Number((cartSubtotal * 0.2).toFixed(2)) : 0;
-  const total = Number(Math.max(0, cartSubtotal - discount).toFixed(2));
-
-  const applyPromo = () => {
-    if (promoInput.trim().toUpperCase() === 'SOFT20') {
-      setAppliedPromo('SOFT20');
-      pushToast('success', 'Promo code applied', 'SOFT20 took 20% off your order.');
-    } else {
-      pushToast('error', 'Invalid promo code', 'Try SOFT20 for 20% off in this demo.');
-    }
-  };
-
-  const handleClose = () => {
-    setCheckoutOpen(false);
-    setCompletedOrder(null);
-    setPromoInput('');
-    setAppliedPromo(null);
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!cardName.trim() || !cardEmail.includes('@')) {
-      pushToast('error', 'Complete billing details', 'Please provide your name and a valid email.');
-      return;
-    }
-    const order = completeCheckout(appliedPromo || undefined);
-    setCompletedOrder(order);
-    pushToast('success', `Order ${order.id} confirmed`, 'Your software licenses are ready in Buyer Dashboard.');
-  };
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="surface-card relative w-full max-w-2xl overflow-hidden rounded-2xl shadow-2xl animate-fade-up max-h-[92vh] overflow-y-auto">
-        <div className="flex items-center justify-between border-b border-white/[0.07] px-6 py-4">
-          <h2 className="text-base font-semibold text-white">
-            {completedOrder ? 'Order Confirmed' : 'Checkout'}
-          </h2>
+      <div className="surface-card w-full max-w-md rounded-2xl p-6 text-center shadow-2xl animate-fade-up">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-300">
+          <Clock className="h-6 w-6" />
+        </div>
+        <h2 className="mt-4 text-lg font-semibold text-white">Checkout coming soon</h2>
+        <p className="mt-2 text-sm leading-relaxed text-slate-400">
+          Online payments and automated license delivery are not enabled yet. Your saved items stay in your cart, and you can submit a custom request to coordinate directly with the creator.
+        </p>
+        <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:justify-center">
           <button
             type="button"
-            onClick={handleClose}
-            aria-label="Close checkout"
-            className="rounded-lg p-1 text-slate-400 hover:bg-white/[0.06] hover:text-white cursor-pointer"
+            onClick={() => {
+              setCheckoutOpen(false);
+              navigate('custom');
+            }}
+            className="rounded-lg accent-gradient px-4 py-2 text-sm font-semibold text-white cursor-pointer"
           >
-            <X className="h-5 w-5" />
+            Request Custom Build
+          </button>
+          <button
+            type="button"
+            onClick={() => setCheckoutOpen(false)}
+            className="rounded-lg border border-white/[0.12] px-4 py-2 text-sm font-medium text-slate-200 hover:bg-white/[0.05] cursor-pointer"
+          >
+            Close
           </button>
         </div>
-
-        {completedOrder ? (
-          <div className="px-6 py-10 text-center">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-              <CheckCircle2 className="h-7 w-7" />
-            </div>
-            <h3 className="mt-4 text-xl font-semibold text-white">
-              Thank you — {completedOrder.id} is complete
-            </h3>
-            <p className="mx-auto mt-2 max-w-md text-sm text-slate-400">
-              Your source code links and commercial license receipts have been added to your Buyer Dashboard.
-            </p>
-            <div className="mx-auto mt-6 max-w-sm rounded-xl border border-white/[0.07] bg-[#0D1019] p-4 text-left text-xs space-y-2">
-              {completedOrder.items.map((i, idx) => (
-                <div key={idx} className="flex justify-between text-slate-300">
-                  <span>{i.productName} ({i.license}) × {i.quantity}</span>
-                  <span className="font-mono text-white tabular-nums">${(i.unitPrice * i.quantity).toFixed(2)}</span>
-                </div>
-              ))}
-              {completedOrder.discount > 0 && (
-                <div className="flex justify-between text-emerald-400">
-                  <span>Promo ({completedOrder.promoCode})</span>
-                  <span className="font-mono tabular-nums">-${completedOrder.discount.toFixed(2)}</span>
-                </div>
-              )}
-              <div className="flex justify-between border-t border-white/[0.08] pt-2 text-sm font-semibold text-white">
-                <span>Total Paid</span>
-                <span className="font-mono tabular-nums">${completedOrder.total.toFixed(2)}</span>
-              </div>
-            </div>
-            <div className="mt-6 flex flex-wrap justify-center gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  handleClose();
-                  switchRole('buyer', true);
-                }}
-                className="rounded-lg accent-gradient px-5 py-2.5 text-sm font-semibold text-white cursor-pointer"
-              >
-                Go to Downloads
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  handleClose();
-                  navigate('marketplace');
-                }}
-                className="rounded-lg border border-white/[0.1] px-5 py-2.5 text-sm font-medium text-slate-200 hover:bg-white/[0.05] cursor-pointer"
-              >
-                Continue Browsing
-              </button>
-            </div>
-          </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="grid gap-6 p-6 md:grid-cols-5">
-            <div className="space-y-4 md:col-span-3">
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-slate-300">Full name</label>
-                <input
-                  value={cardName}
-                  onChange={(e) => setCardName(e.target.value)}
-                  className="w-full rounded-lg border border-white/[0.09] bg-[#0D1019] px-3 py-2 text-sm text-white focus:border-[#795BFF] focus:outline-none"
-                  required
-                />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-slate-300">Receipt email</label>
-                <input
-                  type="email"
-                  value={cardEmail}
-                  onChange={(e) => setCardEmail(e.target.value)}
-                  className="w-full rounded-lg border border-white/[0.09] bg-[#0D1019] px-3 py-2 text-sm text-white focus:border-[#795BFF] focus:outline-none"
-                  required
-                />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-slate-300">Mock card number</label>
-                <input
-                  value={cardNumber}
-                  onChange={(e) => setCardNumber(e.target.value)}
-                  className="w-full rounded-lg border border-white/[0.09] bg-[#0D1019] px-3 py-2 font-mono text-sm text-white focus:border-[#795BFF] focus:outline-none"
-                />
-              </div>
-              <div className="flex items-center gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-3 py-2.5 text-xs text-emerald-300">
-                <ShieldCheck className="h-4 w-4 shrink-0" />
-                Prototype checkout — no real payment is charged.
-              </div>
-            </div>
-
-            <div className="flex flex-col justify-between rounded-xl border border-white/[0.07] bg-[#0D1019] p-4 md:col-span-2">
-              <div>
-                <div className="text-xs font-semibold text-white">Order summary</div>
-                <div className="mt-3 max-h-36 space-y-2 overflow-y-auto text-xs">
-                  {cart.map((item) => {
-                    const p = products.find((prod) => prod.id === item.productId);
-                    if (!p) return null;
-                    const u = getLicensePrice(p.price, item.license);
-                    return (
-                      <div key={`${item.productId}-${item.license}`} className="flex justify-between gap-2 text-slate-300">
-                        <span className="truncate">{p.name} ×{item.quantity}</span>
-                        <span className="font-mono text-white tabular-nums shrink-0">${(u * item.quantity).toFixed(0)}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* Promo code */}
-                <div className="mt-4 border-t border-white/[0.07] pt-3">
-                  <div className="flex gap-1.5">
-                    <div className="relative flex-1">
-                      <Tag className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-500" />
-                      <input
-                        value={promoInput}
-                        onChange={(e) => setPromoInput(e.target.value)}
-                        placeholder="SOFT20"
-                        className="w-full rounded-lg border border-white/[0.09] bg-[#151925] py-1.5 pl-8 pr-2 font-mono text-xs uppercase text-white placeholder:text-slate-500 focus:border-[#795BFF] focus:outline-none"
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={applyPromo}
-                      className="rounded-lg border border-white/[0.1] bg-white/[0.05] px-2.5 py-1.5 text-xs font-medium text-white hover:bg-white/[0.1] cursor-pointer"
-                    >
-                      Apply
-                    </button>
-                  </div>
-                </div>
-
-                <div className="mt-4 space-y-1.5 border-t border-white/[0.07] pt-3 text-xs">
-                  <div className="flex justify-between text-slate-400">
-                    <span>Subtotal</span>
-                    <span className="font-mono tabular-nums">${cartSubtotal.toFixed(2)}</span>
-                  </div>
-                  {discount > 0 && (
-                    <div className="flex justify-between text-emerald-400">
-                      <span>SOFT20 (20%)</span>
-                      <span className="font-mono tabular-nums">-${discount.toFixed(2)}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between pt-1.5 text-sm font-semibold text-white">
-                    <span>Total</span>
-                    <span className="font-mono tabular-nums">${total.toFixed(2)}</span>
-                  </div>
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={cart.length === 0}
-                className="mt-5 w-full rounded-lg accent-gradient py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-40 cursor-pointer"
-              >
-                Complete Order
-              </button>
-            </div>
-          </form>
-        )}
       </div>
     </div>
   );
 };
 
 export const AuthModal: React.FC = () => {
-  const { authModalOpen, setAuthModalOpen, loginMock, logoutMock, currentUser } = useStore();
+  const {
+    authModalOpen,
+    setAuthModalOpen,
+    isBackendConfigured,
+    signInWithGoogle,
+    signInWithEmail,
+    signUpWithEmail,
+    logout,
+    currentUser,
+  } = useStore();
+
   const [mode, setMode] = useState<'login' | 'signup'>('login');
-  const [selectedRole, setSelectedRole] = useState<Role>('buyer');
+  const [selectedRole, setSelectedRole] = useState<UserRole>('buyer');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   if (!authModalOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    loginMock(
-      mode === 'signup' ? name : selectedRole === 'seller' ? 'Marcus Chen' : 'Elena Rostova',
-      email || (selectedRole === 'seller' ? 'marcus@kinetix.dev' : 'elena@northline.io'),
-      selectedRole
-    );
+    setFormError(null);
+    if (!isBackendConfigured) {
+      setFormError('Backend not connected yet. Add your VITE_FIREBASE_* variables in .env.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      if (mode === 'login') {
+        await signInWithEmail(email, password);
+      } else {
+        if (password.length < 6) {
+          setFormError('Password must be at least 6 characters.');
+          setSubmitting(false);
+          return;
+        }
+        await signUpWithEmail(name, email, password, selectedRole);
+      }
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Authentication failed.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleGoogle = async () => {
+    setFormError(null);
+    if (!isBackendConfigured) {
+      setFormError('Backend not connected yet. Add your VITE_FIREBASE_* variables in .env.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await signInWithGoogle(selectedRole);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Google sign-in failed.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -489,7 +360,7 @@ export const AuthModal: React.FC = () => {
               {mode === 'login' ? 'Sign in to SOFTIVANZA' : 'Create your account'}
             </h2>
             <p className="mt-0.5 text-xs text-slate-400">
-              Prototype auth — switch roles freely anytime.
+              Secured with Firebase Authentication (Google &amp; Email).
             </p>
           </div>
           <button
@@ -502,14 +373,23 @@ export const AuthModal: React.FC = () => {
           </button>
         </div>
 
+        {!isBackendConfigured && (
+          <div className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-200">
+            Backend not connected yet. Follow <span className="font-mono">FIREBASE_SETUP.md</span> to connect your free Firebase Spark project and enable login.
+          </div>
+        )}
+
         {/* Login / Signup toggle */}
         <div className="mt-5 grid grid-cols-2 gap-1 rounded-lg border border-white/[0.08] bg-[#0D1019] p-1">
           {(['login', 'signup'] as const).map((tab) => (
             <button
               key={tab}
               type="button"
-              onClick={() => setMode(tab)}
-              className={`rounded-md py-1.5 text-xs font-medium capitalize transition-colors cursor-pointer ${
+              onClick={() => {
+                setMode(tab);
+                setFormError(null);
+              }}
+              className={`rounded-md py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                 mode === tab ? 'bg-[#795BFF] text-white' : 'text-slate-400 hover:text-white'
               }`}
             >
@@ -518,8 +398,8 @@ export const AuthModal: React.FC = () => {
           ))}
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-          <div>
+        {mode === 'signup' && (
+          <div className="mt-4">
             <label className="mb-1.5 block text-xs font-medium text-slate-300">Account role</label>
             <div className="grid grid-cols-2 gap-2">
               {(['buyer', 'seller'] as const).map((r) => (
@@ -535,20 +415,37 @@ export const AuthModal: React.FC = () => {
                 >
                   <div className="font-semibold capitalize">{r}</div>
                   <div className="mt-0.5 text-[11px] opacity-80">
-                    {r === 'buyer' ? 'Buy & request custom builds' : 'Sell & send proposals'}
+                    {r === 'buyer' ? 'Browse & request builds' : 'Publish & list software'}
                   </div>
                 </button>
               ))}
             </div>
           </div>
+        )}
 
+        <button
+          type="button"
+          onClick={handleGoogle}
+          disabled={submitting || !isBackendConfigured}
+          className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-white/[0.12] bg-white/[0.04] py-2.5 text-sm font-medium text-white transition-colors hover:bg-white/[0.08] disabled:opacity-50 cursor-pointer"
+        >
+          <span>Continue with Google</span>
+        </button>
+
+        <div className="my-4 flex items-center gap-3 text-[11px] text-slate-500">
+          <span className="h-px flex-1 bg-white/[0.08]" />
+          <span>or use email</span>
+          <span className="h-px flex-1 bg-white/[0.08]" />
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-3.5">
           {mode === 'signup' && (
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-slate-300">Full name</label>
+              <label className="mb-1 block text-xs font-medium text-slate-300">Full name</label>
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Jordan Taylor"
+                placeholder="Your name"
                 className="w-full rounded-lg border border-white/[0.09] bg-[#0D1019] px-3 py-2 text-sm text-white focus:border-[#795BFF] focus:outline-none"
                 required
               />
@@ -556,47 +453,52 @@ export const AuthModal: React.FC = () => {
           )}
 
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-slate-300">Email</label>
+            <label className="mb-1 block text-xs font-medium text-slate-300">Email</label>
             <input
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@company.com"
+              placeholder="you@example.com"
               className="w-full rounded-lg border border-white/[0.09] bg-[#0D1019] px-3 py-2 text-sm text-white focus:border-[#795BFF] focus:outline-none"
               required
             />
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-slate-300">Password</label>
+            <label className="mb-1 block text-xs font-medium text-slate-300">Password</label>
             <input
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
+              placeholder="Minimum 6 characters"
               className="w-full rounded-lg border border-white/[0.09] bg-[#0D1019] px-3 py-2 text-sm text-white focus:border-[#795BFF] focus:outline-none"
               required
             />
           </div>
 
+          {formError && (
+            <p className="text-xs text-rose-400">{formError}</p>
+          )}
+
           <button
             type="submit"
-            className="w-full rounded-lg accent-gradient py-2.5 text-sm font-semibold text-white hover:opacity-90 cursor-pointer"
+            disabled={submitting || !isBackendConfigured}
+            className="w-full rounded-lg accent-gradient py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50 cursor-pointer"
           >
-            {mode === 'login' ? 'Sign In' : 'Create Account'}
+            {submitting ? 'Please wait...' : mode === 'login' ? 'Sign In' : 'Create Account'}
           </button>
         </form>
 
         {currentUser && (
           <div className="mt-4 flex items-center justify-between border-t border-white/[0.07] pt-3 text-xs text-slate-400">
-            <span>Signed in as {currentUser.name}</span>
+            <span className="truncate">Signed in as {currentUser.name}</span>
             <button
               type="button"
               onClick={() => {
-                logoutMock();
+                logout();
                 setAuthModalOpen(false);
               }}
-              className="text-rose-400 hover:underline cursor-pointer"
+              className="text-rose-400 hover:underline shrink-0 cursor-pointer"
             >
               Sign out
             </button>

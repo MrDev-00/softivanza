@@ -14,7 +14,6 @@ import {
   ToastStack,
 } from './components/Overlays';
 import { StoreProvider, useStore } from './context/StoreContext';
-import { AdminDashboard } from './views/AdminDashboard';
 import { BuyerDashboard } from './views/BuyerDashboard';
 import { CustomDevView } from './views/CustomDevView';
 import { HomeView } from './views/HomeView';
@@ -25,7 +24,7 @@ import { SellerDashboard } from './views/SellerDashboard';
 import { UploadSoftwareView } from './views/UploadSoftwareView';
 
 const AppShell: React.FC = () => {
-  const { view, role } = useStore();
+  const { view, currentUser } = useStore();
 
   return (
     <div className="flex min-h-screen flex-col bg-[#090B12] text-[#E6E9F2]">
@@ -38,13 +37,8 @@ const AppShell: React.FC = () => {
         {view === 'upload' && <UploadSoftwareView />}
         {view === 'pricing' && <PricingView />}
         {view === 'custom' && <CustomDevView />}
-        {view === 'dashboard' && (
-          <>
-            {role === 'buyer' && <BuyerDashboard />}
-            {role === 'seller' && <SellerDashboard />}
-            {role === 'admin' && <AdminDashboard />}
-          </>
-        )}
+        {view === 'dashboard' &&
+          (currentUser?.role === 'seller' ? <SellerDashboard /> : <BuyerDashboard />)}
       </main>
 
       <Footer />

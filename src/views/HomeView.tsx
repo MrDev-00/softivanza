@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
   Bot,
@@ -8,6 +8,7 @@ import {
   Cpu,
   Layers,
   LayoutGrid,
+  Rocket,
   Search,
   ShoppingCart,
   Smartphone,
@@ -16,7 +17,7 @@ import {
 } from 'lucide-react';
 import { ProductCard } from '../components/ProductCard';
 import { useStore } from '../context/StoreContext';
-import { HERO_SHOWCASE_IMAGE, HOME_FAQS, TESTIMONIALS } from '../data/mockData';
+import { HERO_SHOWCASE_IMAGE, HOME_FAQS } from '../data/catalog';
 
 const CATEGORY_ICONS: Record<string, React.ReactNode> = {
   AI: <Bot className="h-5 w-5" />,
@@ -30,24 +31,35 @@ const CATEGORY_ICONS: Record<string, React.ReactNode> = {
 };
 
 export const HomeView: React.FC = () => {
-  const { products, categories, navigate } = useStore();
+  const { products, categories, navigate, currentUser, setAuthModalOpen, listingsLoading } = useStore();
   const [heroQuery, setHeroQuery] = useState('');
   const [openFaq, setOpenFaq] = useState<number | null>(0);
-  const [showcaseTab, setShowcaseTab] = useState<'featured' | 'trending' | 'free'>('featured');
+  const [showcaseTab, setShowcaseTab] = useState<'all' | 'free' | 'paid'>('all');
 
-  const liveProducts = products.filter((p) => p.status === 'approved');
-  const totalDownloads = liveProducts.reduce((sum, p) => sum + p.downloads, 0);
+  const liveProducts = useMemo(
+    () => products.filter((p) => p.status === 'published'),
+    [products]
+  );
 
-  const featuredProducts = liveProducts.filter((p) => p.featured).slice(0, 3);
-  const trendingProducts = liveProducts.filter((p) => p.trending).slice(0, 3);
-  const freeProducts = liveProducts.filter((p) => p.isFree).slice(0, 3);
+  const uniqueCreators = useMemo(
+    () => new Set(liveProducts.map((p) => p.sellerId)).size,
+    [liveProducts]
+  );
 
-  const activeShowcase =
-    showcaseTab === 'featured'
-      ? featuredProducts
-      : showcaseTab === 'trending'
-      ? trendingProducts
-      : freeProducts;
+  const totalDownloads = useMemo(
+    () => liveProducts.reduce((sum, p) => sum + p.downloads, 0),
+    [liveProducts]
+  );
+
+  const activeShowcase = useMemo(() => {
+    const filtered =
+      showcaseTab === 'free'
+        ? liveProducts.filter((p) => p.isFree)
+        : showcaseTab === 'paid'
+        ? liveProducts.filter((p) => !p.isFree)
+        : liveProducts;
+    return filtered.slice(0, 3);
+  }, [liveProducts, showcaseTab]);
 
   const handleHeroSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,7 +76,7 @@ export const HomeView: React.FC = () => {
               Buy ready-made software. Customize it to fit.
             </h1>
             <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-400 sm:text-lg">
-              Discover production-ready SaaS kits, AI workflows, and developer tools built by independent engineers — or request tailored features straight from the creator.
+              A marketplace where independent developers list ready-made software and buyers request tailored customizations directly from the creator.
             </p>
 
             {/* Hero Search */}
@@ -77,7 +89,7 @@ export const HomeView: React.FC = () => {
                 <input
                   value={heroQuery}
                   onChange={(e) => setHeroQuery(e.target.value)}
-                  placeholder="Search AI tools, CRMs, SaaS kits, CLI..."
+                  placeholder="Search listings by name, stack, or category..."
                   className="w-full rounded-xl border border-white/[0.1] bg-[#151925] py-3 pl-10 pr-4 text-sm text-white placeholder:text-slate-500 focus:border-[#795BFF] focus:outline-none"
                 />
               </div>
@@ -105,7 +117,7 @@ export const HomeView: React.FC = () => {
                 onClick={() => navigate('upload')}
                 className="text-slate-300 underline decoration-white/20 underline-offset-4 hover:text-white hover:decoration-[#9B87FF] transition-colors cursor-pointer"
               >
-                Sell your software
+                List your software
               </button>
             </div>
           </div>
@@ -124,13 +136,12 @@ export const HomeView: React.FC = () => {
           </div>
         </div>
 
-        {/* Full-width Stats Row */}
-        <div className="mt-14 grid grid-cols-2 gap-6 border-t border-white/[0.07] pt-8 sm:grid-cols-4">
+        {/* Live Stats Computed Strictly from Real Data */}
+        <div className="mt-14 grid grid-cols-2 gap-6 border-t border-white/[0.07] pt-8 sm:grid-cols-3">
           {[
-            { label: 'Published products', value: `${liveProducts.length}+` },
-            { label: 'Verified creators', value: '480+' },
-            { label: 'Total downloads', value: totalDownloads.toLocaleString() },
-            { label: 'Buyer satisfaction', value: '4.9 / 5' },
+            { label: 'Published listings', value: liveProducts.length.toLocaleString() },
+            { label: 'Active sellers', value: uniqueCreators.toLocaleString() },
+            { label: 'Recorded downloads', value: totalDownloads.toLocaleString() },
           ].map((stat) => (
             <div key={stat.label}>
               <div className="font-display text-2xl font-bold text-white tabular-nums sm:text-3xl">
@@ -142,7 +153,7 @@ export const HomeView: React.FC = () => {
         </div>
       </section>
 
-      {/* Categories Grid */}
+      {/* Categories Grid (counts computed live) */}
       <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
@@ -150,7 +161,7 @@ export const HomeView: React.FC = () => {
               Browse by category
             </h2>
             <p className="mt-1.5 text-sm text-slate-400">
-              Clean, well-documented codebases organized by how your team builds.
+              Counts reflect live listings published on SOFTIVANZA.
             </p>
           </div>
           <button
@@ -158,7 +169,7 @@ export const HomeView: React.FC = () => {
             onClick={() => navigate('marketplace', { category: 'All' })}
             className="inline-flex items-center gap-1.5 text-sm font-medium text-[#B8AAFF] hover:text-white transition-colors cursor-pointer"
           >
-            View all listings
+            View marketplace
             <ArrowRight className="h-4 w-4" />
           </button>
         </div>
@@ -188,27 +199,27 @@ export const HomeView: React.FC = () => {
         </div>
       </section>
 
-      {/* Featured / Trending / Free Software Showcase */}
+      {/* Live Catalog Section */}
       <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
-              Curated software
+              Latest software
             </h2>
             <p className="mt-1.5 text-sm text-slate-400">
-              Hand-picked commercial kits, fastest-growing releases, and free utilities.
+              Real listings published directly by creators.
             </p>
           </div>
 
           <div
             className="flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#121622] p-1"
             role="tablist"
-            aria-label="Filter curated software"
+            aria-label="Filter latest software"
           >
             {[
-              { id: 'featured' as const, label: 'Featured' },
-              { id: 'trending' as const, label: 'Trending' },
-              { id: 'free' as const, label: 'Free Tools' },
+              { id: 'all' as const, label: 'All' },
+              { id: 'free' as const, label: 'Free' },
+              { id: 'paid' as const, label: 'Paid' },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -228,33 +239,56 @@ export const HomeView: React.FC = () => {
           </div>
         </div>
 
-        <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {activeShowcase.map((product) => (
-            <ProductCard key={product.id} product={product} />
-          ))}
-        </div>
-
-        <div className="mt-10 flex justify-center">
-          <button
-            type="button"
-            onClick={() => navigate('marketplace', { category: 'All' })}
-            className="inline-flex items-center gap-2 rounded-xl border border-white/[0.12] bg-[#151925] px-6 py-3 text-sm font-medium text-white transition-colors hover:border-[#795BFF]/60 hover:bg-[#1B2030] cursor-pointer"
-          >
-            Browse full marketplace ({liveProducts.length})
-            <ArrowRight className="h-4 w-4" />
-          </button>
-        </div>
+        {listingsLoading ? (
+          <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {[1, 2, 3].map((n) => (
+              <div key={n} className="surface-card overflow-hidden rounded-xl">
+                <div className="aspect-[4/3] w-full skeleton-shimmer" />
+                <div className="space-y-3 p-5">
+                  <div className="h-3 w-1/2 rounded skeleton-shimmer" />
+                  <div className="h-4 w-3/4 rounded skeleton-shimmer" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : activeShowcase.length === 0 ? (
+          <div className="surface-card mt-8 flex flex-col items-center justify-center rounded-2xl px-6 py-16 text-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-[#795BFF]/30 bg-[#795BFF]/10 text-[#9B87FF]">
+              <Rocket className="h-6 w-6" />
+            </div>
+            <h3 className="mt-4 text-lg font-semibold text-white">
+              No listings yet — be the first seller
+            </h3>
+            <p className="mt-2 max-w-md text-sm text-slate-400">
+              Our catalog is just opening for early access. Publish your first free or paid software listing to appear here immediately once Firebase is connected.
+            </p>
+            <button
+              type="button"
+              onClick={() => navigate('upload')}
+              className="mt-6 inline-flex items-center gap-2 rounded-xl accent-gradient px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90 cursor-pointer"
+            >
+              Upload the first listing
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          </div>
+        ) : (
+          <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {activeShowcase.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        )}
       </section>
 
       {/* How Customization Works */}
-      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
+      <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
         <div className="surface-card rounded-2xl p-8 sm:p-10 lg:p-12">
           <div className="max-w-2xl">
             <h2 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
               How customization works
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-slate-400 sm:text-base">
-              Start 80% complete with proven software, then tailor the final 20% to match your exact workflows, auth stack, and brand.
+              Pick a ready-made codebase or submit a new brief so developers can adapt features, integrations, and branding to your exact requirements.
             </p>
           </div>
 
@@ -264,19 +298,19 @@ export const HomeView: React.FC = () => {
                 num: '01',
                 icon: <Search className="h-5 w-5 text-[#9B87FF]" />,
                 title: 'Pick a foundation',
-                desc: 'Choose any ready-made listing from the marketplace — or submit a blank brief for a brand-new build.',
+                desc: 'Choose a published listing — or start with a blank brief on the Custom Dev page.',
               },
               {
                 num: '02',
                 icon: <Wrench className="h-5 w-5 text-[#9B87FF]" />,
                 title: 'Request exact changes',
-                desc: 'Specify new integrations, UI branding, SSO, or billing logic with your target budget and delivery timeline.',
+                desc: 'Describe integrations, auth, branding, budget, and timeline in a structured request saved to your account.',
               },
               {
                 num: '03',
                 icon: <Sparkles className="h-5 w-5 text-emerald-400" />,
-                title: 'Accept & ship faster',
-                desc: 'Review structured proposals from the original creator, accept the scope, and track delivery in your dashboard.',
+                title: 'Coordinate with creators',
+                desc: 'Track your submitted requests in your Dashboard as sellers review scope.',
               },
             ].map((step) => (
               <div key={step.num} className="flex flex-col border-t border-white/[0.08] pt-6">
@@ -289,46 +323,40 @@ export const HomeView: React.FC = () => {
               </div>
             ))}
           </div>
-
-          <div className="mt-10 flex flex-wrap gap-3">
-            <button
-              type="button"
-              onClick={() => navigate('custom')}
-              className="inline-flex items-center gap-2 rounded-xl accent-gradient px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90 cursor-pointer"
-            >
-              Start a custom request
-              <ArrowRight className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate('upload')}
-              className="inline-flex items-center gap-2 rounded-xl border border-white/[0.12] px-5 py-2.5 text-sm font-medium text-slate-200 hover:bg-white/[0.05] cursor-pointer"
-            >
-              Become a seller
-            </button>
-          </div>
         </div>
       </section>
 
-      {/* Testimonials */}
+      {/* Founding Sellers / Early Access (replaces fake testimonials) */}
       <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-        <h2 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
-          Trusted by engineering teams &amp; indie studios
-        </h2>
-        <div className="mt-8 grid gap-6 md:grid-cols-3">
-          {TESTIMONIALS.map((t) => (
-            <figure key={t.name} className="surface-card flex flex-col justify-between rounded-xl p-6">
-              <blockquote className="text-sm leading-relaxed text-slate-300">
-                “{t.quote}”
-              </blockquote>
-              <figcaption className="mt-6 border-t border-white/[0.06] pt-4">
-                <div className="text-sm font-semibold text-white">{t.name}</div>
-                <div className="text-xs text-slate-400">
-                  {t.role} · {t.company}
-                </div>
-              </figcaption>
-            </figure>
-          ))}
+        <div className="surface-card rounded-2xl border-[#795BFF]/30 bg-gradient-to-br from-[#151925] to-[#131229] p-8 sm:p-12">
+          <div className="grid gap-8 lg:grid-cols-12 lg:items-center">
+            <div className="lg:col-span-8">
+              <div className="text-xs font-medium text-[#B8AAFF]">Early access</div>
+              <h2 className="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">
+                Founding sellers wanted
+              </h2>
+              <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-300 sm:text-base">
+                SOFTIVANZA is building its initial catalog honestly from zero — no fabricated reviews, no fake download counts. If you build clean SaaS starters, AI tools, developer utilities, or business software, list early and help shape the platform.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-3 lg:col-span-4 lg:justify-end">
+              <button
+                type="button"
+                onClick={() => (currentUser ? navigate('upload') : setAuthModalOpen(true))}
+                className="inline-flex items-center gap-2 rounded-xl accent-gradient px-5 py-3 text-sm font-semibold text-white hover:opacity-90 cursor-pointer"
+              >
+                {currentUser ? 'Publish software' : 'Join early access'}
+                <ArrowRight className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('custom')}
+                className="inline-flex items-center gap-2 rounded-xl border border-white/[0.12] px-5 py-3 text-sm font-medium text-slate-200 hover:bg-white/[0.05] cursor-pointer"
+              >
+                Request custom build
+              </button>
+            </div>
+          </div>
         </div>
       </section>
 
