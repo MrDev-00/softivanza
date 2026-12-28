@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
@@ -7,7 +7,12 @@ import {
   signOut,
   updateProfile,
 } from 'firebase/auth';
-import { CATEGORIES, LICENSE_OPTIONS } from '../data/catalog';
+import {
+  buildContactMailto,
+  CATEGORIES,
+  EVORA_LISTING,
+  LICENSE_OPTIONS,
+} from '../data/catalog';
 import {
   auth,
   googleProvider,
@@ -21,13 +26,16 @@ import {
   createListing,
   deleteCustomRequestDoc,
   getUserProfile,
+  markRequestThreadRead,
   recordListingDownload,
   removeListing,
+  sendRequestMessage,
   subscribeBuyerOrders,
   subscribeBuyerRequests,
   subscribePublishedListings,
   subscribeSellerOrders,
   subscribeSellerRequests,
+  updateCustomRequestStatus,
   updateUserProfileFields,
   upsertUserProfile,
 } from '../lib/firestoreService';
@@ -37,6 +45,7 @@ import {
   CustomRequest,
   Order,
   Product,
+  RequestStatus,
   RouteView,
   Toast,
   UserProfile,
@@ -90,6 +99,9 @@ interface StoreContextValue {
   sellerOrders: Order[];
   buyerRequests: CustomRequest[];
   sellerRequests: CustomRequest[];
+  buyerUnreadCount: number;
+  sellerUnreadCount: number;
+  unreadNotificationCount: number;
   cart: CartItem[];
   wishlist: string[];
   currentUser: UserProfile | null;
@@ -129,6 +141,9 @@ interface StoreContextValue {
   deleteProduct: (id: string) => Promise<void>;
   addCustomRequest: (input: Omit<CreateCustomRequestInput, 'buyerId' | 'buyerName' | 'buyerEmail'>) => Promise<CustomRequest>;
   deleteCustomRequest: (id: string) => Promise<void>;
+  sendThreadMessage: (requestId: string, body: string, senderRole: UserRole) => Promise<void>;
+  markThreadRead: (requestId: string, viewerRole: UserRole) => Promise<void>;
+  updateRequestStatus: (requestId: string, status: RequestStatus) => Promise<void>;
   downloadListing: (product: Product) => void;
 }
 
@@ -141,7 +156,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [marketplaceSearch, setMarketplaceSearch] = useState<string>('');
   const [customTargetProductId, setCustomTargetProductId] = useState<string | null>(null);
 
-  const [products, setProducts] = useState<Product[]>([]);
+  const [firestoreProducts, setFirestoreProducts] = useState<Product[]>([]);
   const [listingsLoading, setListingsLoading] = useState<boolean>(isFirebaseConfigured);
   const [listingsError, setListingsError] = useState<string | null>(null);
 
@@ -161,6 +176,36 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
+
+  // Built-in Evora listing is always included without duplicating if Firestore already has it
+  const products = useMemo(() => {
+    const hasEvora = firestoreProducts.some(
+      (p) => p.id === EVORA_LISTING.id || p.name.trim().toLowerCase() === 'evora'
+    );
+    return hasEvora ? firestoreProducts : [...firestoreProducts, EVORA_LISTING];
+  }, [firestoreProducts]);
+
+  // Dynamic SEO-friendly document.title
+  useEffect(() => {
+    const baseTitle = 'SOFTIVANZA — Buy & Sell Software, Apps and Custom Builds in Pakistan';
+    if (view === 'home') {
+      document.title = baseTitle;
+      return;
+    }
+    if (view === 'detail') {
+      const target = selectedProductId ? products.find((p) => p.id === selectedProductId) : undefined;
+      document.title = target ? `${target.name} — SOFTIVANZA` : `Software Listing — SOFTIVANZA`;
+      return;
+    }
+    const routeTitles: Record<Exclude<RouteView, 'home' | 'detail'>, string> = {
+      marketplace: 'Marketplace — SOFTIVANZA Pakistan',
+      upload: 'Upload Software — SOFTIVANZA',
+      pricing: 'Pricing (PKR) — SOFTIVANZA',
+      custom: 'Custom App Development (PKR) — SOFTIVANZA',
+      dashboard: 'Dashboard — SOFTIVANZA',
+    };
+    document.title = routeTitles[view];
+  }, [view, selectedProductId, products]);
 
   // Persist only cart and wishlist locally
   useEffect(() => {
@@ -183,14 +228,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     if (!isFirebaseConfigured) {
       setListingsLoading(false);
-      setProducts([]);
+      setFirestoreProducts([]);
       return;
     }
     testFirestoreConnection();
     setListingsLoading(true);
     const unsub = subscribePublishedListings(
       (items) => {
-        setProducts(items);
+        setFirestoreProducts(items);
         setListingsError(null);
         setListingsLoading(false);
       },
@@ -270,13 +315,25 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
   }, [authReady, currentUser?.uid]);
 
-  const pushToast = (type: Toast['type'], title: string, description?: string) => {
+  const buyerUnreadCount = useMemo(
+    () => buyerRequests.reduce((sum, r) => sum + (r.unreadForBuyer ?? 0), 0),
+    [buyerRequests]
+  );
+
+  const sellerUnreadCount = useMemo(
+    () => sellerRequests.reduce((sum, r) => sum + (r.unreadForSeller ?? 0), 0),
+    [sellerRequests]
+  );
+
+  const unreadNotificationCount = currentUser?.role === 'seller' ? sellerUnreadCount : buyerUnreadCount;
+
+  const pushToast = useCallback((type: Toast['type'], title: string, description?: string) => {
     const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     setToasts((prev) => [...prev.slice(-3), { id, type, title, description }]);
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 3800);
-  };
+  }, []);
 
   const dismissToast = (id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -463,6 +520,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const deleteProduct = async (id: string) => {
+    if (id === EVORA_LISTING.id) {
+      pushToast('info', 'Built-in listing', 'Evora is a built-in SOFTIVANZA listing.');
+      return;
+    }
     await removeListing(id);
     setCart((prev) => prev.filter((c) => c.productId !== id));
     setWishlist((prev) => prev.filter((w) => w !== id));
@@ -493,9 +554,58 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     pushToast('info', 'Request deleted');
   };
 
+  const sendThreadMessage = useCallback(
+    async (requestId: string, body: string, senderRole: UserRole) => {
+      if (!isFirebaseConfigured) {
+        throw new Error('Backend not connected yet. Configure Firebase in .env to send replies.');
+      }
+      if (!currentUser) {
+        throw new Error('Please sign in to reply.');
+      }
+      await sendRequestMessage(requestId, {
+        senderId: currentUser.uid,
+        senderName: currentUser.name || currentUser.email || 'Member',
+        senderRole,
+        body,
+      });
+    },
+    [currentUser]
+  );
+
+  const markThreadRead = useCallback(
+    async (requestId: string, viewerRole: UserRole) => {
+      if (!isFirebaseConfigured || !currentUser) return;
+      await markRequestThreadRead(requestId, viewerRole);
+    },
+    [currentUser]
+  );
+
+  const updateRequestStatus = useCallback(
+    async (requestId: string, status: RequestStatus) => {
+      if (!isFirebaseConfigured || !currentUser) {
+        throw new Error('Sign in with Firebase connected to update status.');
+      }
+      await updateCustomRequestStatus(requestId, status);
+      pushToast('success', 'Status updated', `Request marked ${status}.`);
+    },
+    [currentUser, pushToast]
+  );
+
   const downloadListing = (product: Product) => {
+    if (product.isBuiltIn) {
+      navigate('detail', { productId: product.id });
+      window.location.href = buildContactMailto(
+        `Get ${product.name} (Free)`,
+        `Hi SOFTIVANZA team,\n\nI would like to access ${product.name} (Free listing).`
+      );
+      return;
+    }
     if (!product.demoUrl) {
-      pushToast('info', 'No direct download URL provided', 'Ask the creator via a customization request.');
+      pushToast(
+        'info',
+        'No direct download URL provided',
+        'Contact alrayyanazam999@gmail.com or submit a customization request.'
+      );
       return;
     }
     recordListingDownload(product.id);
@@ -523,6 +633,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         sellerOrders,
         buyerRequests,
         sellerRequests,
+        buyerUnreadCount,
+        sellerUnreadCount,
+        unreadNotificationCount,
         cart,
         wishlist,
         currentUser,
@@ -554,6 +667,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         deleteProduct,
         addCustomRequest,
         deleteCustomRequest,
+        sendThreadMessage,
+        markThreadRead,
+        updateRequestStatus,
         downloadListing,
       }}
     >

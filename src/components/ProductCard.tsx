@@ -1,6 +1,7 @@
 import React from 'react';
-import { Download, Heart, ShoppingBag, Star } from 'lucide-react';
+import { Download, Heart, Mail, ShoppingBag, Star } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import { formatPKR } from '../data/catalog';
 import { Product } from '../types';
 import { ProductVisual } from './ProductVisual';
 
@@ -12,6 +13,7 @@ interface ProductCardProps {
 export const ProductCard: React.FC<ProductCardProps> = ({ product, layout = 'grid' }) => {
   const { navigate, addToCart, toggleWishlist, wishlist, downloadListing } = useStore();
   const isWishlisted = wishlist.includes(product.id);
+  const categoryLabel = product.categoryDisplay || product.category;
 
   const handleOpen = () => navigate('detail', { productId: product.id });
 
@@ -36,8 +38,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, layout = 'gri
 
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-xs text-slate-400">
-              <span className="text-[#B8AAFF] font-medium">{product.category}</span>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+              <span className="text-[#B8AAFF] font-medium">{categoryLabel}</span>
               <span aria-hidden="true">·</span>
               <span>{product.sellerName}</span>
               {product.reviewCount > 0 && (
@@ -70,6 +72,20 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, layout = 'gri
           </h3>
           <p className="line-clamp-2 text-sm text-slate-400">{product.tagline}</p>
 
+          {product.customizationPrice !== undefined && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-300">
+              <span className="text-emerald-300">Completely free (Rs 0)</span>
+              <span className="text-slate-600" aria-hidden="true">·</span>
+              <span>Customization: {formatPKR(product.customizationPrice)}</span>
+              {product.aiIntegrationNote && (
+                <>
+                  <span className="text-slate-600" aria-hidden="true">·</span>
+                  <span className="text-[#B8AAFF]">{product.aiIntegrationNote}</span>
+                </>
+              )}
+            </div>
+          )}
+
           <div className="mt-1 flex flex-wrap items-center justify-between gap-3 pt-1">
             <div className="flex items-center gap-3 text-xs text-slate-400 tabular-nums">
               <span className="inline-flex items-center gap-1">
@@ -82,10 +98,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, layout = 'gri
 
             <div className="flex items-center gap-3">
               {product.isFree ? (
-                <span className="font-mono text-sm font-semibold text-emerald-400">FREE</span>
+                <span className="font-mono text-sm font-semibold text-emerald-400">FREE (Rs 0)</span>
               ) : (
                 <span className="font-mono text-base font-semibold text-white tabular-nums">
-                  ${product.price}
+                  {formatPKR(product.price)}
                 </span>
               )}
               <button
@@ -95,8 +111,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, layout = 'gri
               >
                 {product.isFree ? (
                   <>
-                    <Download className="h-3.5 w-3.5" />
-                    Get
+                    {product.isBuiltIn ? <Mail className="h-3.5 w-3.5" /> : <Download className="h-3.5 w-3.5" />}
+                    Get Free
                   </>
                 ) : (
                   <>
@@ -141,7 +157,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, layout = 'gri
       <div className="flex flex-1 flex-col p-5">
         <div className="flex items-center justify-between gap-2 text-xs text-slate-400">
           <div className="flex items-center gap-1.5 min-w-0">
-            <span className="font-medium text-[#B8AAFF] truncate">{product.category}</span>
+            <span className="font-medium text-[#B8AAFF] truncate">{categoryLabel}</span>
             <span aria-hidden="true">·</span>
             <span className="truncate">{product.sellerName}</span>
           </div>
@@ -162,13 +178,27 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, layout = 'gri
           {product.tagline}
         </p>
 
+        {product.customizationPrice !== undefined && (
+          <div className="mt-3 space-y-1 rounded-lg border border-white/[0.06] bg-[#0D1019] px-3 py-2 text-[11px] text-slate-300">
+            <div className="flex items-center justify-between">
+              <span className="text-slate-400">Customization</span>
+              <span className="font-mono font-semibold text-white">{formatPKR(product.customizationPrice)}</span>
+            </div>
+            {product.aiIntegrationNote && (
+              <div className="text-[#B8AAFF]">{product.aiIntegrationNote}</div>
+            )}
+          </div>
+        )}
+
         <div className="mt-auto flex items-center justify-between gap-3 border-t border-white/[0.06] pt-4 mt-5">
           <div>
             {product.isFree ? (
-              <div className="font-mono text-sm font-semibold text-emerald-400">FREE</div>
+              <div className="font-mono text-sm font-semibold text-emerald-400">
+                FREE <span className="text-xs font-normal text-slate-400">(Rs 0)</span>
+              </div>
             ) : (
               <div className="font-mono text-base font-semibold text-white tabular-nums">
-                ${product.price}
+                {formatPKR(product.price)}
               </div>
             )}
             <div className="text-[11px] text-slate-500 tabular-nums">
@@ -187,7 +217,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, layout = 'gri
           >
             {product.isFree ? (
               <>
-                <Download className="h-3.5 w-3.5" />
+                {product.isBuiltIn ? <Mail className="h-3.5 w-3.5" /> : <Download className="h-3.5 w-3.5" />}
                 Free
               </>
             ) : (

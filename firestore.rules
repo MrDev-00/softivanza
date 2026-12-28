@@ -89,7 +89,8 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'type', 'productId', 'productName', 'buyerId', 'buyerName',
           'buyerEmail', 'sellerId', 'title', 'description', 'budget',
-          'timeline', 'integrations', 'status', 'createdAt'
+          'timeline', 'integrations', 'status', 'createdAt',
+          'unreadForBuyer', 'unreadForSeller', 'lastMessageAt'
         ])
         && data.type in ['customize', 'new']
         && data.buyerId == request.auth.uid
@@ -104,7 +105,33 @@ service cloud.firestore {
         && isValidString(data.timeline, 1, 60)
         && data.integrations is list && data.integrations.size() <= 10
         && data.status in ['Open', 'In Review', 'Completed', 'Closed']
-        && isValidString(data.createdAt, 4, 20);
+        && isValidString(data.createdAt, 4, 20)
+        && (!('unreadForBuyer' in data) || (data.unreadForBuyer is int && data.unreadForBuyer >= 0 && data.unreadForBuyer <= 999))
+        && (!('unreadForSeller' in data) || (data.unreadForSeller is int && data.unreadForSeller >= 0 && data.unreadForSeller <= 999))
+        && (!('lastMessageAt' in data) || isValidString(data.lastMessageAt, 0, 40));
+    }
+
+    function isRequestParticipant(requestId) {
+      let reqDoc = get(/databases/$(database)/documents/customRequests/$(requestId));
+      return isSignedIn() && reqDoc != null && (
+        reqDoc.data.buyerId == request.auth.uid ||
+        reqDoc.data.sellerId == request.auth.uid
+      );
+    }
+
+    function isValidRequestMessage(data, requestId) {
+      return data.keys().hasAll([
+          'requestId', 'senderId', 'senderName', 'senderRole', 'body', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'requestId', 'senderId', 'senderName', 'senderRole', 'body', 'createdAt'
+        ])
+        && data.requestId == requestId
+        && data.senderId == request.auth.uid
+        && isValidString(data.senderName, 1, 80)
+        && data.senderRole in ['buyer', 'seller']
+        && isValidString(data.body, 1, 2000)
+        && isValidString(data.createdAt, 8, 40);
     }
 
     // Users: private PII — owner read & write only
@@ -136,7 +163,7 @@ service cloud.firestore {
       allow delete: if isValidId(listingId) && isSignedIn() && resource.data.sellerId == request.auth.uid;
     }
 
-    // Custom requests: authenticated create, buyer or targeted seller can read
+    // Custom requests: authenticated create, buyer or targeted seller can read and update thread metadata
     match /customRequests/{requestId} {
       allow get: if isValidId(requestId) && isSignedIn() && (
         resource.data.buyerId == request.auth.uid ||
@@ -147,11 +174,31 @@ service cloud.firestore {
         resource.data.sellerId == request.auth.uid
       );
       allow create: if isValidId(requestId) && isSignedIn() && isValidCustomRequest(request.resource.data);
-      allow update: if isValidId(requestId) && isSignedIn()
-        && resource.data.buyerId == request.auth.uid
-        && request.resource.data.buyerId == resource.data.buyerId
-        && isValidCustomRequest(request.resource.data);
+      allow update: if isValidId(requestId) && isSignedIn() && (
+        (
+          resource.data.buyerId == request.auth.uid
+          && request.resource.data.buyerId == resource.data.buyerId
+          && isValidCustomRequest(request.resource.data)
+        ) || (
+          resource.data.sellerId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'unreadForBuyer', 'unreadForSeller', 'lastMessageAt'])
+          && request.resource.data.status in ['Open', 'In Review', 'Completed', 'Closed']
+          && (!('unreadForBuyer' in request.resource.data) || (request.resource.data.unreadForBuyer is int && request.resource.data.unreadForBuyer >= 0 && request.resource.data.unreadForBuyer <= 999))
+          && (!('unreadForSeller' in request.resource.data) || (request.resource.data.unreadForSeller is int && request.resource.data.unreadForSeller >= 0 && request.resource.data.unreadForSeller <= 999))
+          && (!('lastMessageAt' in request.resource.data) || isValidString(request.resource.data.lastMessageAt, 0, 40))
+        )
+      );
       allow delete: if isValidId(requestId) && isSignedIn() && resource.data.buyerId == request.auth.uid;
+
+      // Participant-only reply thread messages
+      match /messages/{messageId} {
+        allow get, list: if isValidId(requestId) && isRequestParticipant(requestId);
+        allow create: if isValidId(requestId) && isValidId(messageId)
+          && isRequestParticipant(requestId)
+          && isValidRequestMessage(request.resource.data, requestId);
+        allow update, delete: if false;
+      }
     }
 
     // Orders: read-only for participants; NO public or client-side writes until payment server is live

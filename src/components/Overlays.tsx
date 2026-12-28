@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
-  Clock,
   Info,
+  Mail,
   Minus,
   Plus,
   ShoppingBag,
@@ -11,6 +11,12 @@ import {
   X,
 } from 'lucide-react';
 import { getLicensePrice, useStore } from '../context/StoreContext';
+import {
+  buildContactMailto,
+  CONTACT_EMAIL,
+  formatPKR,
+  MANUAL_PAYMENT_NOTICE,
+} from '../data/catalog';
 import { UserRole } from '../types';
 import { ProductVisual } from './ProductVisual';
 
@@ -210,7 +216,7 @@ export const CartDrawer: React.FC = () => {
                           </button>
                         </div>
                         <span className="font-mono text-sm font-semibold text-white tabular-nums">
-                          {unitPrice === 0 ? 'FREE' : `$${(unitPrice * item.quantity).toLocaleString()}`}
+                          {unitPrice === 0 ? 'FREE' : formatPKR(unitPrice * item.quantity)}
                         </span>
                       </div>
                     </div>
@@ -224,13 +230,20 @@ export const CartDrawer: React.FC = () => {
         {cart.length > 0 && (
           <div className="border-t border-white/[0.07] bg-[#0A0D16] px-6 py-5">
             <div className="flex items-center justify-between text-sm">
-              <span className="text-slate-400">Estimated subtotal</span>
+              <span className="text-slate-400">Estimated subtotal (PKR)</span>
               <span className="font-mono text-base font-semibold text-white tabular-nums">
-                ${cartSubtotal.toLocaleString()}
+                {formatPKR(cartSubtotal)}
               </span>
             </div>
-            <p className="mt-1 text-xs text-amber-300/90">
-              Checkout coming soon — no payments are collected yet.
+            <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
+              Contact the seller at{' '}
+              <a
+                href={buildContactMailto('SOFTIVANZA Order Payment Details')}
+                className="text-[#B8AAFF] underline underline-offset-2 hover:text-white"
+              >
+                {CONTACT_EMAIL}
+              </a>{' '}
+              for manual payment details.
             </p>
             <button
               type="button"
@@ -238,9 +251,9 @@ export const CartDrawer: React.FC = () => {
                 setCartOpen(false);
                 setCheckoutOpen(true);
               }}
-              className="mt-4 w-full rounded-lg border border-white/[0.12] bg-white/[0.06] py-2.5 text-sm font-semibold text-slate-200 hover:bg-white/[0.1] cursor-pointer"
+              className="mt-4 w-full rounded-lg accent-gradient py-2.5 text-sm font-semibold text-white hover:opacity-90 cursor-pointer"
             >
-              Checkout coming soon
+              Contact seller for payment details
             </button>
           </div>
         )}
@@ -250,34 +263,66 @@ export const CartDrawer: React.FC = () => {
 };
 
 export const CheckoutModal: React.FC = () => {
-  const { checkoutOpen, setCheckoutOpen, navigate } = useStore();
+  const { checkoutOpen, setCheckoutOpen, navigate, cart, products, cartSubtotal } = useStore();
   if (!checkoutOpen) return null;
+
+  const summaryLines = cart
+    .map((item) => {
+      const p = products.find((prod) => prod.id === item.productId);
+      if (!p) return null;
+      return `- ${p.name} (${item.license} license x${item.quantity}): ${formatPKR(
+        getLicensePrice(p.price, item.license) * item.quantity
+      )}`;
+    })
+    .filter(Boolean)
+    .join('\n');
+
+  const mailtoUrl = buildContactMailto(
+    'SOFTIVANZA Purchase — Request Manual Payment Details',
+    `Hello,\n\nI would like manual payment details for:\n${summaryLines || '- Software listing'}\n\nEstimated total: ${formatPKR(cartSubtotal)}`
+  );
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
       <div className="surface-card w-full max-w-md rounded-2xl p-6 text-center shadow-2xl animate-fade-up">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-300">
-          <Clock className="h-6 w-6" />
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-[#795BFF]/40 bg-[#795BFF]/15 text-[#B8AAFF]">
+          <Mail className="h-6 w-6" />
         </div>
-        <h2 className="mt-4 text-lg font-semibold text-white">Checkout coming soon</h2>
-        <p className="mt-2 text-sm leading-relaxed text-slate-400">
-          Online payments and automated license delivery are not enabled yet. Your saved items stay in your cart, and you can submit a custom request to coordinate directly with the creator.
+        <h2 className="mt-4 text-lg font-semibold text-white">Manual Payment Instructions</h2>
+        <p className="mt-2 text-sm leading-relaxed text-slate-300">
+          {MANUAL_PAYMENT_NOTICE}
         </p>
+        <div className="mt-4 rounded-xl border border-white/[0.08] bg-[#0D1019] p-3 text-xs text-slate-300">
+          Official contact email:{' '}
+          <a
+            href={mailtoUrl}
+            className="font-mono font-medium text-[#B8AAFF] underline underline-offset-2 hover:text-white"
+          >
+            {CONTACT_EMAIL}
+          </a>
+        </div>
         <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:justify-center">
+          <a
+            href={mailtoUrl}
+            className="inline-flex items-center justify-center gap-2 rounded-lg accent-gradient px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90"
+          >
+            <Mail className="h-4 w-4" />
+            Contact seller for payment details
+          </a>
           <button
             type="button"
             onClick={() => {
               setCheckoutOpen(false);
               navigate('custom');
             }}
-            className="rounded-lg accent-gradient px-4 py-2 text-sm font-semibold text-white cursor-pointer"
+            className="rounded-lg border border-white/[0.12] px-4 py-2.5 text-sm font-medium text-slate-200 hover:bg-white/[0.05] cursor-pointer"
           >
             Request Custom Build
           </button>
           <button
             type="button"
             onClick={() => setCheckoutOpen(false)}
-            className="rounded-lg border border-white/[0.12] px-4 py-2 text-sm font-medium text-slate-200 hover:bg-white/[0.05] cursor-pointer"
+            className="rounded-lg border border-white/[0.08] px-4 py-2.5 text-sm font-medium text-slate-400 hover:text-white cursor-pointer"
           >
             Close
           </button>
@@ -375,7 +420,10 @@ export const AuthModal: React.FC = () => {
 
         {!isBackendConfigured && (
           <div className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-200">
-            Backend not connected yet. Follow <span className="font-mono">FIREBASE_SETUP.md</span> to connect your free Firebase Spark project and enable login.
+            Backend not connected yet. Follow <span className="font-mono">FIREBASE_SETUP.md</span> to connect your free Firebase Spark project and enable login. Need help? Email{' '}
+            <a href={buildContactMailto('SOFTIVANZA Account Help')} className="underline">
+              {CONTACT_EMAIL}
+            </a>.
           </div>
         )}
 
@@ -458,7 +506,7 @@ export const AuthModal: React.FC = () => {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
+              placeholder="Enter your email address"
               className="w-full rounded-lg border border-white/[0.09] bg-[#0D1019] px-3 py-2 text-sm text-white focus:border-[#795BFF] focus:outline-none"
               required
             />

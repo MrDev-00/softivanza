@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Rocket, Upload } from 'lucide-react';
 import { ProductVisual } from '../components/ProductVisual';
 import { useStore } from '../context/StoreContext';
+import { CONTACT_EMAIL, formatPKR } from '../data/catalog';
 import { isSafeHttpUrl, uploadListingCoverImage } from '../lib/firestoreService';
 import { VisualPreset } from '../types';
 
@@ -47,7 +48,7 @@ export const UploadSoftwareView: React.FC = () => {
   const [platforms, setPlatforms] = useState<('Web' | 'Desktop' | 'Mobile' | 'CLI' | 'Self-Hosted')[]>(['Web']);
 
   const [pricingType, setPricingType] = useState<'paid' | 'free'>('free');
-  const [price, setPrice] = useState('49');
+  const [price, setPrice] = useState('2000');
   const [avgCustomDays, setAvgCustomDays] = useState('5–10 days');
 
   const [visualPreset, setVisualPreset] = useState<VisualPreset>('analytics-board');
@@ -88,7 +89,7 @@ export const UploadSoftwareView: React.FC = () => {
       return false;
     }
     if (step === 2 && pricingType === 'paid' && (Number(price) <= 0 || Number.isNaN(Number(price)))) {
-      pushToast('error', 'Enter a valid price', 'Switch to Free or enter a positive USD amount.');
+      pushToast('error', 'Enter a valid price', 'Switch to Free or enter a positive PKR amount.');
       return false;
     }
     if (step === 3 && coverUrl.trim() && !isSafeHttpUrl(coverUrl)) {
@@ -303,7 +304,7 @@ export const UploadSoftwareView: React.FC = () => {
                 <input
                   value={demoUrl}
                   onChange={(e) => setDemoUrl(e.target.value)}
-                  placeholder="https://github.com/you/project or live preview URL"
+                  placeholder="https://your-project-url.com"
                   className="w-full rounded-xl border border-white/[0.09] bg-[#0D1019] px-3.5 py-2.5 text-sm text-white focus:border-[#795BFF] focus:outline-none"
                 />
               </div>
@@ -325,9 +326,9 @@ export const UploadSoftwareView: React.FC = () => {
                         : 'border-white/[0.08] bg-[#0D1019] text-slate-400'
                     }`}
                   >
-                    <div className="text-sm font-semibold capitalize">{mode === 'free' ? 'Free / Open' : 'Paid License'}</div>
+                    <div className="text-sm font-semibold capitalize">{mode === 'free' ? 'Free (Rs 0)' : 'Paid License (PKR)'}</div>
                     <div className="mt-1 text-xs opacity-80">
-                      {mode === 'free' ? 'Available via your external link' : 'Listed price (checkout coming soon)'}
+                      {mode === 'free' ? 'Available via your external link' : 'Manual payment arranged with buyers'}
                     </div>
                   </button>
                 ))}
@@ -335,7 +336,7 @@ export const UploadSoftwareView: React.FC = () => {
 
               {pricingType === 'paid' && (
                 <div>
-                  <label className="mb-1.5 block text-xs font-medium text-slate-300">Standard license price (USD)</label>
+                  <label className="mb-1.5 block text-xs font-medium text-slate-300">Standard license price (PKR / Rs)</label>
                   <input
                     type="number"
                     min="1"
@@ -343,8 +344,8 @@ export const UploadSoftwareView: React.FC = () => {
                     onChange={(e) => setPrice(e.target.value)}
                     className="w-full rounded-xl border border-white/[0.09] bg-[#0D1019] px-3.5 py-2.5 font-mono text-sm text-white focus:border-[#795BFF] focus:outline-none"
                   />
-                  <p className="mt-1.5 text-xs text-amber-300/90">
-                    Online checkout is coming soon. Buyers can still bookmark your listing or submit customization requests.
+                  <p className="mt-1.5 text-xs text-slate-400">
+                    Payments are handled manually by the seller (buyers contact {CONTACT_EMAIL} or reply via custom request threads).
                   </p>
                 </div>
               )}
@@ -435,7 +436,7 @@ export const UploadSoftwareView: React.FC = () => {
                 <div className="flex justify-between">
                   <span className="text-slate-400">Pricing</span>
                   <span className={`font-mono font-semibold ${pricingType === 'free' ? 'text-emerald-400' : 'text-white'}`}>
-                    {pricingType === 'free' ? 'FREE' : `$${price} (Standard)`}
+                    {pricingType === 'free' ? 'FREE (Rs 0)' : `${formatPKR(Number(price || 0))} (Standard)`}
                   </span>
                 </div>
                 <div className="flex justify-between">
@@ -516,7 +517,7 @@ export const UploadSoftwareView: React.FC = () => {
                 </p>
                 <div className="mt-4 flex items-center justify-between border-t border-white/[0.06] pt-4">
                   <span className={`font-mono text-base font-semibold ${pricingType === 'free' ? 'text-emerald-400' : 'text-white'}`}>
-                    {pricingType === 'free' ? 'FREE' : `$${price || 0}`}
+                    {pricingType === 'free' ? 'FREE (Rs 0)' : formatPKR(Number(price || 0))}
                   </span>
                   <span className="font-mono text-xs text-slate-500">v{version || '1.0.0'}</span>
                 </div>

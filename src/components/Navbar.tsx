@@ -15,6 +15,7 @@ export const Navbar: React.FC = () => {
     view,
     navigate,
     cartCount,
+    unreadNotificationCount,
     setCartOpen,
     setAuthModalOpen,
     currentUser,
@@ -22,6 +23,12 @@ export const Navbar: React.FC = () => {
     isBackendConfigured,
   } = useStore();
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  const badgeText = unreadNotificationCount > 99 ? '99+' : String(unreadNotificationCount);
+  const dashboardAriaLabel =
+    unreadNotificationCount > 0
+      ? `Dashboard — ${unreadNotificationCount} unread ${unreadNotificationCount === 1 ? 'notification' : 'notifications'}`
+      : 'Dashboard';
 
   const navItems: { label: string; target: RouteView }[] = [
     { label: 'Marketplace', target: 'marketplace' },
@@ -83,7 +90,8 @@ export const Navbar: React.FC = () => {
             <button
               type="button"
               onClick={() => handleNav('dashboard')}
-              className={`hidden sm:inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              aria-label={dashboardAriaLabel}
+              className={`relative hidden sm:inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 view === 'dashboard'
                   ? 'border-[#795BFF]/60 bg-[#795BFF]/15 text-white'
                   : 'border-white/[0.08] bg-[#151925] text-slate-300 hover:text-white hover:border-white/20'
@@ -91,6 +99,11 @@ export const Navbar: React.FC = () => {
             >
               <LayoutDashboard className="h-3.5 w-3.5 text-[#9B87FF]" />
               <span>Dashboard</span>
+              {unreadNotificationCount > 0 && (
+                <span className="ml-0.5 flex h-4.5 min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1.5 font-mono text-[10px] font-semibold text-white tabular-nums">
+                  {badgeText}
+                </span>
+              )}
             </button>
           )}
 
@@ -154,10 +167,19 @@ export const Navbar: React.FC = () => {
           <button
             type="button"
             onClick={() => setMobileOpen((o) => !o)}
-            aria-label="Toggle menu"
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/[0.08] bg-[#151925] text-slate-200 lg:hidden shrink-0 cursor-pointer"
+            aria-label={
+              currentUser && unreadNotificationCount > 0
+                ? `Toggle menu — ${unreadNotificationCount} unread notifications`
+                : 'Toggle menu'
+            }
+            className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-white/[0.08] bg-[#151925] text-slate-200 lg:hidden shrink-0 cursor-pointer"
           >
             {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            {currentUser && unreadNotificationCount > 0 && !mobileOpen && (
+              <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 font-mono text-[9px] font-bold text-white tabular-nums">
+                {badgeText}
+              </span>
+            )}
           </button>
         </div>
       </div>
@@ -191,6 +213,7 @@ export const Navbar: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleNav('dashboard')}
+                aria-label={dashboardAriaLabel}
                 className={`flex items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm font-medium ${
                   view === 'dashboard'
                     ? 'bg-[#795BFF]/15 text-white'
@@ -198,6 +221,11 @@ export const Navbar: React.FC = () => {
                 }`}
               >
                 <span>Dashboard</span>
+                {unreadNotificationCount > 0 && (
+                  <span className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-rose-500 px-1.5 font-mono text-[10px] font-semibold text-white tabular-nums">
+                    {badgeText}
+                  </span>
+                )}
               </button>
             )}
           </nav>

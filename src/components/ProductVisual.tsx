@@ -4,6 +4,7 @@ import {
   BookOpen,
   CreditCard,
   Headphones,
+  HeartPulse,
   Kanban,
   KeyRound,
   Layers,
@@ -43,6 +44,40 @@ export const ProductVisual: React.FC<ProductVisualProps> = ({ product, className
     >
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_75%_20%,rgba(121,91,255,0.22),transparent_60%)]" />
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_20%_85%,rgba(16,185,129,0.10),transparent_55%)]" />
+
+      {product.visualPreset === 'wellness-app' && (
+        <div className="flex h-full w-full items-center justify-center p-4">
+          <div className="flex h-[92%] w-44 flex-col justify-between rounded-2xl border border-emerald-400/20 bg-[#111726] p-3.5 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-300">
+                <HeartPulse className="h-3.5 w-3.5" />
+                Evora
+              </span>
+              <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-medium text-emerald-300">
+                Wellness
+              </span>
+            </div>
+            <div className="space-y-2">
+              <div className="rounded-lg border border-white/[0.06] bg-white/[0.03] p-2">
+                <div className="text-[9px] text-slate-400">Daily Nutrition</div>
+                <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                  <div className="h-full w-3/4 rounded-full bg-emerald-400" />
+                </div>
+              </div>
+              <div className="rounded-lg border border-white/[0.06] bg-white/[0.03] p-2">
+                <div className="text-[9px] text-slate-400">Workout Plan</div>
+                <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                  <div className="h-full w-2/3 rounded-full accent-gradient" />
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center justify-between border-t border-white/[0.06] pt-2 text-[9px] text-slate-400">
+              <span>Habits</span>
+              <span className="font-mono text-emerald-300">Free</span>
+            </div>
+          </div>
+        </div>
+      )}
 
       {product.visualPreset === 'analytics-board' && (
         <div className="flex h-full w-full flex-col justify-between p-5">
@@ -194,7 +229,7 @@ export const ProductVisual: React.FC<ProductVisualProps> = ({ product, className
             <Terminal className="h-3.5 w-3.5 text-slate-500" />
           </div>
           <div className="rounded-lg border border-white/[0.08] bg-[#090B12] p-3 font-mono text-[10px] leading-relaxed">
-            <div className="text-slate-500">$ cli --help</div>
+            <div className="text-slate-500">&gt; cli --help</div>
             <div className="text-emerald-400">Encrypted storage ready</div>
             <div className="text-[#9B87FF]">→ KEY_A=••••••••</div>
             <div className="text-[#9B87FF]">→ KEY_B=••••••••</div>
@@ -227,7 +262,7 @@ export const ProductVisual: React.FC<ProductVisualProps> = ({ product, className
         </div>
       )}
 
-      {!['analytics-board', 'mobile-fintech', 'kanban-flow', 'docs-wiki', 'billing-portal', 'security-vault', 'support-desk'].includes(
+      {!['wellness-app', 'analytics-board', 'mobile-fintech', 'kanban-flow', 'docs-wiki', 'billing-portal', 'security-vault', 'support-desk'].includes(
         product.visualPreset
       ) && (
         <div className="flex h-full w-full flex-col items-center justify-center gap-3 p-6 text-center">

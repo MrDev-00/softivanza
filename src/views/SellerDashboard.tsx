@@ -1,5 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ChevronDown,
+  Mail,
+  MessageSquare,
   Package,
   Plus,
   Settings,
@@ -7,8 +10,15 @@ import {
   Trash2,
   Wrench,
 } from 'lucide-react';
+import { RequestThreadPanel } from '../components/RequestThreadPanel';
 import { useStore } from '../context/StoreContext';
-import { UserRole } from '../types';
+import {
+  buildContactMailto,
+  CONTACT_EMAIL,
+  formatPKR,
+  MANUAL_PAYMENT_NOTICE,
+} from '../data/catalog';
+import { RequestStatus, UserRole } from '../types';
 
 type SellerTab = 'listings' | 'requests' | 'orders' | 'settings';
 
@@ -17,8 +27,10 @@ export const SellerDashboard: React.FC = () => {
     products,
     sellerOrders,
     sellerRequests,
+    sellerUnreadCount,
     currentUser,
     updateCurrentUser,
+    updateRequestStatus,
     deleteProduct,
     requestConfirm,
     navigate,
@@ -26,7 +38,8 @@ export const SellerDashboard: React.FC = () => {
     pushToast,
   } = useStore();
 
-  const [tab, setTab] = useState<SellerTab>('listings');
+  const [tab, setTab] = useState<SellerTab>(sellerUnreadCount > 0 ? 'requests' : 'listings');
+  const [openThreadId, setOpenThreadId] = useState<string | null>(null);
   const [name, setName] = useState(currentUser?.name || '');
   const [company, setCompany] = useState(currentUser?.company || '');
   const [payoutNote, setPayoutNote] = useState(currentUser?.payoutNote || '');
@@ -45,7 +58,7 @@ export const SellerDashboard: React.FC = () => {
       <div className="mx-auto max-w-2xl px-4 py-20 text-center">
         <h1 className="text-2xl font-bold text-white">Sign in to open your Seller Studio</h1>
         <p className="mt-2 text-sm text-slate-400">
-          Manage your published listings and view incoming customization requests.
+          Manage your published listings and reply to incoming customization requests.
         </p>
         <button
           type="button"
@@ -60,10 +73,23 @@ export const SellerDashboard: React.FC = () => {
 
   const myProducts = products.filter((p) => p.sellerId === currentUser.uid);
   const totalDownloads = myProducts.reduce((s, p) => s + p.downloads, 0);
+  const unreadLabel = sellerUnreadCount > 99 ? '99+' : String(sellerUnreadCount);
 
-  const tabs: { id: SellerTab; label: string; icon: React.ReactNode; count?: number }[] = [
+  const tabs: {
+    id: SellerTab;
+    label: string;
+    icon: React.ReactNode;
+    count?: number;
+    unread?: number;
+  }[] = [
     { id: 'listings', label: 'My Listings', icon: <Package className="h-4 w-4" />, count: myProducts.length },
-    { id: 'requests', label: 'Custom Requests', icon: <Wrench className="h-4 w-4" />, count: sellerRequests.length },
+    {
+      id: 'requests',
+      label: 'Custom Requests',
+      icon: <Wrench className="h-4 w-4" />,
+      count: sellerRequests.length,
+      unread: sellerUnreadCount,
+    },
     { id: 'orders', label: 'Orders', icon: <ShoppingBag className="h-4 w-4" />, count: sellerOrders.length },
     { id: 'settings', label: 'Store Settings', icon: <Settings className="h-4 w-4" /> },
   ];
@@ -105,7 +131,7 @@ export const SellerDashboard: React.FC = () => {
         {[
           { label: 'Published listings', value: myProducts.length },
           { label: 'Recorded downloads', value: totalDownloads.toLocaleString() },
-          { label: 'Incoming requests', value: sellerRequests.length },
+          { label: 'Unread requests & replies', value: sellerUnreadCount },
         ].map((k) => (
           <div key={k.label} className="surface-card rounded-xl p-5">
             <div className="text-xs text-slate-400">{k.label}</div>
@@ -114,13 +140,18 @@ export const SellerDashboard: React.FC = () => {
         ))}
       </div>
 
-      <div className="mt-8 grid gap-8 lg:grid-cols-[220px_1fr]">
+      <div className="mt-8 grid gap-8 lg:grid-cols-[240px_1fr]">
         <aside className="flex gap-1 overflow-x-auto pb-2 lg:flex-col lg:pb-0">
           {tabs.map((t) => (
             <button
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
+              aria-label={
+                t.unread && t.unread > 0
+                  ? `${t.label} — ${t.unread} unread`
+                  : t.label
+              }
               className={`flex items-center justify-between gap-2.5 rounded-lg px-3.5 py-2.5 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 tab === t.id
                   ? 'bg-[#795BFF]/18 text-white'
@@ -131,9 +162,16 @@ export const SellerDashboard: React.FC = () => {
                 {t.icon}
                 {t.label}
               </span>
-              {t.count !== undefined && (
-                <span className="font-mono text-xs opacity-70 tabular-nums">{t.count}</span>
-              )}
+              <span className="inline-flex items-center gap-1.5">
+                {t.unread !== undefined && t.unread > 0 && (
+                  <span className="flex h-4.5 min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1.5 font-mono text-[10px] font-semibold text-white tabular-nums">
+                    {unreadLabel}
+                  </span>
+                )}
+                {t.count !== undefined && (
+                  <span className="font-mono text-xs opacity-70 tabular-nums">{t.count}</span>
+                )}
+              </span>
             </button>
           ))}
         </aside>
@@ -144,7 +182,7 @@ export const SellerDashboard: React.FC = () => {
               <div className="surface-card rounded-xl p-10 text-center">
                 <h3 className="text-sm font-semibold text-white">No listings yet</h3>
                 <p className="mt-1 text-xs text-slate-400">
-                  Publish your first free or paid software listing to appear in the Marketplace.
+                  Publish your first free or paid PKR software listing to appear in the Marketplace.
                 </p>
                 <button
                   type="button"
@@ -182,7 +220,7 @@ export const SellerDashboard: React.FC = () => {
                             <div className="text-xs text-slate-500">{p.category} · v{p.version}</div>
                           </td>
                           <td className="px-5 py-3.5 font-mono text-xs text-white tabular-nums">
-                            {p.isFree ? <span className="text-emerald-400">FREE</span> : `$${p.price}`}
+                            {p.isFree ? <span className="text-emerald-400">FREE (Rs 0)</span> : formatPKR(p.price)}
                           </td>
                           <td className="px-5 py-3.5 font-mono text-xs text-slate-300 tabular-nums">
                             {p.downloads.toLocaleString()}
@@ -224,37 +262,85 @@ export const SellerDashboard: React.FC = () => {
               <div className="surface-card rounded-xl p-10 text-center">
                 <h3 className="text-sm font-semibold text-white">No customization requests yet</h3>
                 <p className="mt-1 text-xs text-slate-400">
-                  When buyers submit a customization request on one of your listings, it appears here.
+                  When buyers submit a customization request on one of your listings, it appears here with a live chat thread. Need help? Contact{' '}
+                  <a href={buildContactMailto('SOFTIVANZA Seller Support')} className="text-[#B8AAFF] underline">
+                    {CONTACT_EMAIL}
+                  </a>.
                 </p>
               </div>
             ) : (
               <div className="space-y-4">
-                {sellerRequests.map((req) => (
-                  <div key={req.id} className="surface-card rounded-xl p-5">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <div className="flex items-center gap-2 text-xs text-slate-400">
-                          <span className="font-mono text-[#B8AAFF]">{req.id.slice(0, 8)}</span>
-                          <span>·</span>
-                          <span>From {req.buyerName}</span>
-                          {req.buyerEmail && (
-                            <>
-                              <span>·</span>
-                              <span>{req.buyerEmail}</span>
-                            </>
-                          )}
+                {sellerRequests.map((req) => {
+                  const isOpen = openThreadId === req.id;
+                  const unread = req.unreadForSeller ?? 0;
+                  return (
+                    <div key={req.id} className="surface-card rounded-xl p-5">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                            <span className="font-mono text-[#B8AAFF]">{req.id.slice(0, 8)}</span>
+                            <span>·</span>
+                            <span>From {req.buyerName}</span>
+                            {req.buyerEmail && (
+                              <>
+                                <span>·</span>
+                                <span>{req.buyerEmail}</span>
+                              </>
+                            )}
+                            {unread > 0 && (
+                              <span className="rounded-full bg-rose-500/20 px-2 py-0.5 font-mono text-[10px] font-semibold text-rose-300 tabular-nums">
+                                {unread > 99 ? '99+' : unread} unread
+                              </span>
+                            )}
+                          </div>
+                          <h3 className="mt-1 text-base font-semibold text-white">{req.title}</h3>
                         </div>
-                        <h3 className="mt-1 text-base font-semibold text-white">{req.title}</h3>
+                        <select
+                          value={req.status}
+                          aria-label="Request status"
+                          onChange={(e) => {
+                            const nextStatus = e.target.value as RequestStatus;
+                            updateRequestStatus(req.id, nextStatus).catch((err) =>
+                              pushToast('error', 'Status update failed', err instanceof Error ? err.message : undefined)
+                            );
+                          }}
+                          className="rounded-lg border border-white/[0.1] bg-[#0D1019] px-2.5 py-1 text-xs font-medium text-emerald-300 focus:border-[#795BFF] focus:outline-none cursor-pointer"
+                        >
+                          <option value="Open">Open</option>
+                          <option value="In Review">In Review</option>
+                          <option value="Completed">Completed</option>
+                          <option value="Closed">Closed</option>
+                        </select>
                       </div>
-                      <span className="text-xs font-medium text-emerald-400">{req.status}</span>
+                      <p className="mt-2 text-sm text-slate-400">{req.description}</p>
+                      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex flex-wrap gap-4 text-xs text-slate-400">
+                          <span>Budget: <strong className="text-white">{req.budget}</strong></span>
+                          <span>Timeline: <strong className="text-white">{req.timeline}</strong></span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setOpenThreadId(isOpen ? null : req.id)}
+                          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                            isOpen
+                              ? 'border-[#795BFF] bg-[#795BFF]/18 text-white'
+                              : 'border-white/[0.1] bg-[#0D1019] text-slate-200 hover:border-[#795BFF]/60'
+                          }`}
+                        >
+                          <MessageSquare className="h-3.5 w-3.5 text-[#9B87FF]" />
+                          <span>{isOpen ? 'Hide thread' : 'Reply in thread'}</span>
+                          <ChevronDown className={`h-3.5 w-3.5 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                        </button>
+                      </div>
+
+                      <RequestThreadPanel
+                        request={req}
+                        viewerRole="seller"
+                        isOpen={isOpen}
+                      />
                     </div>
-                    <p className="mt-2 text-sm text-slate-400">{req.description}</p>
-                    <div className="mt-3 flex flex-wrap gap-4 text-xs text-slate-400">
-                      <span>Budget: <strong className="text-white">{req.budget}</strong></span>
-                      <span>Timeline: <strong className="text-white">{req.timeline}</strong></span>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )
           )}
@@ -262,10 +348,17 @@ export const SellerDashboard: React.FC = () => {
           {tab === 'orders' && (
             sellerOrders.length === 0 ? (
               <div className="surface-card rounded-xl p-10 text-center">
-                <h3 className="text-sm font-semibold text-white">No orders or earnings yet</h3>
-                <p className="mt-1 text-xs text-slate-400">
-                  Online checkout and seller payouts are coming soon.
+                <h3 className="text-sm font-semibold text-white">No automated orders yet</h3>
+                <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-slate-400">
+                  {MANUAL_PAYMENT_NOTICE}
                 </p>
+                <a
+                  href={buildContactMailto('SOFTIVANZA Seller Payout & Support')}
+                  className="mt-4 inline-flex items-center gap-2 rounded-lg border border-white/[0.12] bg-[#0D1019] px-4 py-2 text-xs font-semibold text-[#B8AAFF] hover:text-white"
+                >
+                  <Mail className="h-3.5 w-3.5" />
+                  {CONTACT_EMAIL}
+                </a>
               </div>
             ) : (
               <div className="surface-card overflow-hidden rounded-xl">
@@ -285,7 +378,7 @@ export const SellerDashboard: React.FC = () => {
                           <td className="px-5 py-3.5 font-mono text-xs text-[#B8AAFF]">{o.id}</td>
                           <td className="px-5 py-3.5 text-slate-300">{o.buyerName}</td>
                           <td className="px-5 py-3.5 text-white">{o.items.map((i) => i.productName).join(', ')}</td>
-                          <td className="px-5 py-3.5 text-right font-mono text-white tabular-nums">${o.total.toFixed(2)}</td>
+                          <td className="px-5 py-3.5 text-right font-mono text-white tabular-nums">{formatPKR(o.total)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -316,11 +409,11 @@ export const SellerDashboard: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="mb-1.5 block text-xs text-slate-400">Payout note (coming soon)</label>
+                <label className="mb-1.5 block text-xs text-slate-400">Manual payment instructions note (optional)</label>
                 <input
                   value={payoutNote}
                   onChange={(e) => setPayoutNote(e.target.value)}
-                  placeholder="Optional reference — payouts not live yet"
+                  placeholder="Optional internal note — share account details privately with buyers"
                   className="w-full rounded-lg border border-white/[0.09] bg-[#0D1019] px-3 py-2 text-sm text-white focus:border-[#795BFF] focus:outline-none"
                 />
               </div>

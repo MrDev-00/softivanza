@@ -1,6 +1,12 @@
 import React, { useState } from 'react';
-import { CheckCircle2, Code2, Layers, Send, Wrench } from 'lucide-react';
+import { CheckCircle2, Code2, Layers, Mail, Send, Wrench } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import {
+  buildContactMailto,
+  CONTACT_EMAIL,
+  MANUAL_PAYMENT_NOTICE,
+  PKR_BUDGET_OPTIONS,
+} from '../data/catalog';
 import { CustomRequest } from '../types';
 
 export const CustomDevView: React.FC = () => {
@@ -21,8 +27,8 @@ export const CustomDevView: React.FC = () => {
   const [productId, setProductId] = useState<string>(customTargetProductId || products[0]?.id || '');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [budget, setBudget] = useState('$3,000 – $6,000');
-  const [timeline, setTimeline] = useState('3–5 weeks');
+  const [budget, setBudget] = useState(PKR_BUDGET_OPTIONS[0]);
+  const [timeline, setTimeline] = useState('1–2 weeks');
   const [integrations, setIntegrations] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState<CustomRequest | null>(null);
@@ -30,7 +36,11 @@ export const CustomDevView: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isBackendConfigured) {
-      pushToast('error', 'Backend not connected yet', 'Configure VITE_FIREBASE_* in .env to submit requests.');
+      pushToast(
+        'error',
+        'Backend not connected yet',
+        `Configure VITE_FIREBASE_* in .env or email ${CONTACT_EMAIL}.`
+      );
       return;
     }
     if (!currentUser) {
@@ -76,16 +86,16 @@ export const CustomDevView: React.FC = () => {
           Custom Development
         </h1>
         <p className="mt-2 text-base text-slate-400">
-          Request changes to an existing listing or scope a brand-new build. Requests are stored directly in Firestore under your account.
+          Request changes to an existing listing or scope a brand-new build in PKR. Requests are stored in Firestore with real-time seller reply threads.
         </p>
       </div>
 
       <div className="mt-10 grid gap-5 md:grid-cols-4">
         {[
-          { num: '01', icon: <Send className="h-4 w-4 text-[#9B87FF]" />, title: 'Submit brief', desc: 'Share scope, budget, timeline, and integrations.' },
+          { num: '01', icon: <Send className="h-4 w-4 text-[#9B87FF]" />, title: 'Submit brief', desc: 'Share scope, PKR budget, timeline, and integrations.' },
           { num: '02', icon: <Wrench className="h-4 w-4 text-[#9B87FF]" />, title: 'Saved securely', desc: 'Stored in Firestore scoped to your account.' },
-          { num: '03', icon: <Code2 className="h-4 w-4 text-[#9B87FF]" />, title: 'Creator review', desc: 'Targeted sellers see incoming requests in their dashboard.' },
-          { num: '04', icon: <Layers className="h-4 w-4 text-emerald-400" />, title: 'Build & deliver', desc: 'Align directly on milestones and handover.' },
+          { num: '03', icon: <Code2 className="h-4 w-4 text-[#9B87FF]" />, title: 'Reply in thread', desc: 'Sellers receive notifications and reply directly in Dashboard.' },
+          { num: '04', icon: <Layers className="h-4 w-4 text-emerald-400" />, title: 'Manual payment', desc: `Arrange payment directly with the seller via ${CONTACT_EMAIL}.` },
         ].map((s) => (
           <div key={s.num} className="surface-card rounded-xl p-5">
             <div className="flex items-center justify-between">
@@ -100,7 +110,11 @@ export const CustomDevView: React.FC = () => {
 
       {!isBackendConfigured && (
         <div className="mt-8 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-200">
-          Backend not connected yet — follow <span className="font-mono">FIREBASE_SETUP.md</span> to connect Firestore before submitting requests.
+          Backend not connected yet — follow <span className="font-mono">FIREBASE_SETUP.md</span> to connect Firestore, or email{' '}
+          <a href={buildContactMailto('Custom Software Request')} className="underline">
+            {CONTACT_EMAIL}
+          </a>{' '}
+          directly.
         </div>
       )}
 
@@ -124,7 +138,7 @@ export const CustomDevView: React.FC = () => {
                   onClick={() => navigate('dashboard')}
                   className="rounded-xl accent-gradient px-5 py-2.5 text-sm font-semibold text-white cursor-pointer"
                 >
-                  View in Dashboard
+                  Open Chat Thread in Dashboard
                 </button>
                 <button
                   type="button"
@@ -209,16 +223,17 @@ export const CustomDevView: React.FC = () => {
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1.5 block text-xs font-medium text-slate-300">Budget range</label>
+                  <label className="mb-1.5 block text-xs font-medium text-slate-300">Budget (PKR)</label>
                   <select
                     value={budget}
                     onChange={(e) => setBudget(e.target.value)}
                     className="w-full rounded-xl border border-white/[0.09] bg-[#0D1019] px-3.5 py-2.5 text-sm text-white focus:border-[#795BFF] focus:outline-none"
                   >
-                    <option>$1,000 – $3,000</option>
-                    <option>$3,000 – $6,000</option>
-                    <option>$6,000 – $12,000</option>
-                    <option>$12,000+</option>
+                    {PKR_BUDGET_OPTIONS.map((b) => (
+                      <option key={b} value={b}>
+                        {b}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div>
@@ -228,9 +243,9 @@ export const CustomDevView: React.FC = () => {
                     onChange={(e) => setTimeline(e.target.value)}
                     className="w-full rounded-xl border border-white/[0.09] bg-[#0D1019] px-3.5 py-2.5 text-sm text-white focus:border-[#795BFF] focus:outline-none"
                   >
+                    <option>3–5 days</option>
                     <option>1–2 weeks</option>
                     <option>3–5 weeks</option>
-                    <option>6–8 weeks</option>
                     <option>Flexible</option>
                   </select>
                 </div>
@@ -241,19 +256,28 @@ export const CustomDevView: React.FC = () => {
                 <input
                   value={integrations}
                   onChange={(e) => setIntegrations(e.target.value)}
-                  placeholder="Optional: e.g. Stripe, Slack, SSO"
+                  placeholder="Optional: e.g. AI suggestions, Auth, PDF export"
                   className="w-full rounded-xl border border-white/[0.09] bg-[#0D1019] px-3.5 py-2.5 text-sm text-white focus:border-[#795BFF] focus:outline-none"
                 />
               </div>
 
-              <button
-                type="submit"
-                disabled={submitting || !isBackendConfigured}
-                className="inline-flex items-center gap-2 rounded-xl accent-gradient px-6 py-3 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-40 cursor-pointer"
-              >
-                <Send className="h-4 w-4" />
-                {submitting ? 'Saving...' : currentUser ? 'Submit Custom Request' : 'Sign in to Submit'}
-              </button>
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="submit"
+                  disabled={submitting || !isBackendConfigured}
+                  className="inline-flex items-center gap-2 rounded-xl accent-gradient px-6 py-3 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-40 cursor-pointer"
+                >
+                  <Send className="h-4 w-4" />
+                  {submitting ? 'Saving...' : currentUser ? 'Submit Custom Request' : 'Sign in to Submit'}
+                </button>
+                <a
+                  href={buildContactMailto('SOFTIVANZA Custom Build Inquiry')}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#B8AAFF] hover:text-white"
+                >
+                  <Mail className="h-3.5 w-3.5" />
+                  Email {CONTACT_EMAIL}
+                </a>
+              </div>
             </form>
           )}
         </div>
@@ -273,10 +297,24 @@ export const CustomDevView: React.FC = () => {
                 </span>
               </div>
               <div className="flex justify-between">
-                <span>Online payments</span>
-                <span className="text-slate-300">Coming soon</span>
+                <span>Payments</span>
+                <span className="text-slate-300">Manual via seller email</span>
               </div>
             </div>
+          </div>
+
+          <div className="surface-card rounded-2xl p-6">
+            <h3 className="text-sm font-semibold text-white">Manual payment instructions</h3>
+            <p className="mt-2 text-xs leading-relaxed text-slate-400">
+              {MANUAL_PAYMENT_NOTICE}
+            </p>
+            <a
+              href={buildContactMailto('SOFTIVANZA Manual Payment Details')}
+              className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-white/[0.12] bg-[#0D1019] px-4 py-2 text-xs font-semibold text-[#B8AAFF] hover:text-white"
+            >
+              <Mail className="h-3.5 w-3.5" />
+              Contact {CONTACT_EMAIL}
+            </a>
           </div>
         </aside>
       </div>

@@ -1,13 +1,23 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ChevronDown,
   Heart,
+  Mail,
+  MessageSquare,
   Settings,
   ShoppingBag,
   Trash2,
   Wrench,
 } from 'lucide-react';
 import { ProductCard } from '../components/ProductCard';
+import { RequestThreadPanel } from '../components/RequestThreadPanel';
 import { useStore } from '../context/StoreContext';
+import {
+  buildContactMailto,
+  CONTACT_EMAIL,
+  formatPKR,
+  MANUAL_PAYMENT_NOTICE,
+} from '../data/catalog';
 import { UserRole } from '../types';
 
 type BuyerTab = 'orders' | 'requests' | 'wishlist' | 'settings';
@@ -16,6 +26,7 @@ export const BuyerDashboard: React.FC = () => {
   const {
     buyerOrders,
     buyerRequests,
+    buyerUnreadCount,
     products,
     wishlist,
     currentUser,
@@ -28,6 +39,7 @@ export const BuyerDashboard: React.FC = () => {
   } = useStore();
 
   const [tab, setTab] = useState<BuyerTab>('requests');
+  const [openThreadId, setOpenThreadId] = useState<string | null>(null);
   const [name, setName] = useState(currentUser?.name || '');
   const [company, setCompany] = useState(currentUser?.company || '');
   const [role, setRole] = useState<UserRole>(currentUser?.role || 'buyer');
@@ -58,9 +70,22 @@ export const BuyerDashboard: React.FC = () => {
   }
 
   const wishlistProducts = products.filter((p) => wishlist.includes(p.id));
+  const unreadLabel = buyerUnreadCount > 99 ? '99+' : String(buyerUnreadCount);
 
-  const tabs: { id: BuyerTab; label: string; icon: React.ReactNode; count?: number }[] = [
-    { id: 'requests', label: 'Custom Requests', icon: <Wrench className="h-4 w-4" />, count: buyerRequests.length },
+  const tabs: {
+    id: BuyerTab;
+    label: string;
+    icon: React.ReactNode;
+    count?: number;
+    unread?: number;
+  }[] = [
+    {
+      id: 'requests',
+      label: 'Custom Requests',
+      icon: <Wrench className="h-4 w-4" />,
+      count: buyerRequests.length,
+      unread: buyerUnreadCount,
+    },
     { id: 'orders', label: 'Orders', icon: <ShoppingBag className="h-4 w-4" />, count: buyerOrders.length },
     { id: 'wishlist', label: 'Wishlist', icon: <Heart className="h-4 w-4" />, count: wishlistProducts.length },
     { id: 'settings', label: 'Settings', icon: <Settings className="h-4 w-4" /> },
@@ -110,7 +135,7 @@ export const BuyerDashboard: React.FC = () => {
       <div className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-3">
         {[
           { label: 'Custom requests', value: buyerRequests.length },
-          { label: 'Orders', value: buyerOrders.length },
+          { label: 'Unread replies', value: buyerUnreadCount },
           { label: 'Wishlist items', value: wishlistProducts.length },
         ].map((k) => (
           <div key={k.label} className="surface-card rounded-xl p-5">
@@ -120,13 +145,18 @@ export const BuyerDashboard: React.FC = () => {
         ))}
       </div>
 
-      <div className="mt-8 grid gap-8 lg:grid-cols-[220px_1fr]">
+      <div className="mt-8 grid gap-8 lg:grid-cols-[240px_1fr]">
         <aside className="flex gap-1 overflow-x-auto pb-2 lg:flex-col lg:pb-0">
           {tabs.map((t) => (
             <button
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
+              aria-label={
+                t.unread && t.unread > 0
+                  ? `${t.label} — ${t.unread} unread`
+                  : t.label
+              }
               className={`flex items-center justify-between gap-2.5 rounded-lg px-3.5 py-2.5 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 tab === t.id
                   ? 'bg-[#795BFF]/18 text-white'
@@ -137,9 +167,16 @@ export const BuyerDashboard: React.FC = () => {
                 {t.icon}
                 {t.label}
               </span>
-              {t.count !== undefined && (
-                <span className="font-mono text-xs opacity-70 tabular-nums">{t.count}</span>
-              )}
+              <span className="inline-flex items-center gap-1.5">
+                {t.unread !== undefined && t.unread > 0 && (
+                  <span className="flex h-4.5 min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1.5 font-mono text-[10px] font-semibold text-white tabular-nums">
+                    {unreadLabel}
+                  </span>
+                )}
+                {t.count !== undefined && (
+                  <span className="font-mono text-xs opacity-70 tabular-nums">{t.count}</span>
+                )}
+              </span>
             </button>
           ))}
         </aside>
@@ -150,7 +187,10 @@ export const BuyerDashboard: React.FC = () => {
               <div className="surface-card rounded-xl p-10 text-center">
                 <h3 className="text-sm font-semibold text-white">No custom requests yet</h3>
                 <p className="mt-1 text-xs text-slate-400">
-                  Submit a customization brief from any listing or the Custom Dev page.
+                  Submit a customization brief from any listing or the Custom Dev page, or email{' '}
+                  <a href={buildContactMailto('SOFTIVANZA Custom Request Help')} className="text-[#B8AAFF] underline">
+                    {CONTACT_EMAIL}
+                  </a>.
                 </p>
                 <button
                   type="button"
@@ -162,53 +202,83 @@ export const BuyerDashboard: React.FC = () => {
               </div>
             ) : (
               <div className="space-y-4">
-                {buyerRequests.map((req) => (
-                  <div key={req.id} className="surface-card rounded-xl p-5">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <div className="flex items-center gap-2 text-xs text-slate-400">
-                          <span className="font-mono text-[#B8AAFF]">{req.id.slice(0, 8)}</span>
-                          <span>·</span>
-                          <span>{req.type === 'customize' ? `Customize ${req.productName || 'listing'}` : 'New Build'}</span>
-                          <span>·</span>
-                          <span>{req.createdAt}</span>
+                {buyerRequests.map((req) => {
+                  const isOpen = openThreadId === req.id;
+                  const unread = req.unreadForBuyer ?? 0;
+                  return (
+                    <div key={req.id} className="surface-card rounded-xl p-5">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                            <span className="font-mono text-[#B8AAFF]">{req.id.slice(0, 8)}</span>
+                            <span>·</span>
+                            <span>{req.type === 'customize' ? `Customize ${req.productName || 'listing'}` : 'New Build'}</span>
+                            <span>·</span>
+                            <span>{req.createdAt}</span>
+                            {unread > 0 && (
+                              <span className="rounded-full bg-rose-500/20 px-2 py-0.5 font-mono text-[10px] font-semibold text-rose-300 tabular-nums">
+                                {unread > 99 ? '99+' : unread} unread
+                              </span>
+                            )}
+                          </div>
+                          <h3 className="mt-1.5 text-base font-semibold text-white">{req.title}</h3>
                         </div>
-                        <h3 className="mt-1.5 text-base font-semibold text-white">{req.title}</h3>
+                        <div className="flex items-center gap-3">
+                          <span className="text-xs font-semibold text-emerald-400">{req.status}</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              requestConfirm({
+                                title: 'Delete this request?',
+                                message: 'This permanently deletes your customization request from Firestore.',
+                                confirmLabel: 'Delete',
+                                variant: 'danger',
+                                onConfirm: () => {
+                                  deleteCustomRequest(req.id).catch((err) =>
+                                    pushToast('error', 'Delete failed', err instanceof Error ? err.message : undefined)
+                                  );
+                                },
+                              })
+                            }
+                            aria-label="Delete request"
+                            className="text-slate-500 hover:text-rose-400 cursor-pointer"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-3">
-                        <span className="text-xs font-semibold text-emerald-400">{req.status}</span>
+                      <p className="mt-2 text-sm text-slate-400">{req.description}</p>
+                      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex flex-wrap items-center gap-4 text-xs text-slate-400">
+                          <span>Budget: <strong className="text-white">{req.budget}</strong></span>
+                          <span>Timeline: <strong className="text-white">{req.timeline}</strong></span>
+                          {req.integrations.length > 0 && (
+                            <span>Integrations: <strong className="text-slate-200">{req.integrations.join(', ')}</strong></span>
+                          )}
+                        </div>
                         <button
                           type="button"
-                          onClick={() =>
-                            requestConfirm({
-                              title: 'Delete this request?',
-                              message: 'This permanently deletes your customization request from Firestore.',
-                              confirmLabel: 'Delete',
-                              variant: 'danger',
-                              onConfirm: () => {
-                                deleteCustomRequest(req.id).catch((err) =>
-                                  pushToast('error', 'Delete failed', err instanceof Error ? err.message : undefined)
-                                );
-                              },
-                            })
-                          }
-                          aria-label="Delete request"
-                          className="text-slate-500 hover:text-rose-400 cursor-pointer"
+                          onClick={() => setOpenThreadId(isOpen ? null : req.id)}
+                          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                            isOpen
+                              ? 'border-[#795BFF] bg-[#795BFF]/18 text-white'
+                              : 'border-white/[0.1] bg-[#0D1019] text-slate-200 hover:border-[#795BFF]/60'
+                          }`}
                         >
-                          <Trash2 className="h-4 w-4" />
+                          <MessageSquare className="h-3.5 w-3.5 text-[#9B87FF]" />
+                          <span>{isOpen ? 'Hide thread' : 'Open chat thread'}</span>
+                          <ChevronDown className={`h-3.5 w-3.5 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
                         </button>
                       </div>
+
+                      <RequestThreadPanel
+                        request={req}
+                        viewerRole="buyer"
+                        isOpen={isOpen}
+                      />
                     </div>
-                    <p className="mt-2 text-sm text-slate-400">{req.description}</p>
-                    <div className="mt-4 flex flex-wrap items-center gap-4 text-xs text-slate-400">
-                      <span>Budget: <strong className="text-white">{req.budget}</strong></span>
-                      <span>Timeline: <strong className="text-white">{req.timeline}</strong></span>
-                      {req.integrations.length > 0 && (
-                        <span>Integrations: <strong className="text-slate-200">{req.integrations.join(', ')}</strong></span>
-                      )}
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )
           )}
@@ -216,10 +286,17 @@ export const BuyerDashboard: React.FC = () => {
           {tab === 'orders' && (
             buyerOrders.length === 0 ? (
               <div className="surface-card rounded-xl p-10 text-center">
-                <h3 className="text-sm font-semibold text-white">No orders yet</h3>
-                <p className="mt-1 text-xs text-slate-400">
-                  Online checkout is coming soon. Completed orders will appear here.
+                <h3 className="text-sm font-semibold text-white">No orders recorded</h3>
+                <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-slate-400">
+                  {MANUAL_PAYMENT_NOTICE}
                 </p>
+                <a
+                  href={buildContactMailto('SOFTIVANZA Order Inquiry')}
+                  className="mt-4 inline-flex items-center gap-2 rounded-lg border border-white/[0.12] bg-[#0D1019] px-4 py-2 text-xs font-semibold text-[#B8AAFF] hover:text-white"
+                >
+                  <Mail className="h-3.5 w-3.5" />
+                  Contact seller for payment details
+                </a>
               </div>
             ) : (
               <div className="surface-card overflow-hidden rounded-xl">
@@ -244,7 +321,7 @@ export const BuyerDashboard: React.FC = () => {
                           <td className="px-5 py-3.5 font-mono text-xs text-slate-400 tabular-nums">{o.date}</td>
                           <td className="px-5 py-3.5 text-xs text-emerald-400">{o.status}</td>
                           <td className="px-5 py-3.5 text-right font-mono font-medium text-white tabular-nums">
-                            ${o.total.toFixed(2)}
+                            {formatPKR(o.total)}
                           </td>
                         </tr>
                       ))}

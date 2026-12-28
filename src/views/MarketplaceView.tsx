@@ -49,7 +49,7 @@ export const MarketplaceView: React.FC = () => {
         if (minRating > 0 && p.rating < minRating) return false;
         if (
           q &&
-          !`${p.name} ${p.tagline} ${p.category} ${p.sellerName} ${p.techStack.join(' ')}`
+          !`${p.name} ${p.tagline} ${p.category} ${p.categoryDisplay || ''} ${p.sellerName} ${p.techStack.join(' ')}`
             .toLowerCase()
             .includes(q)
         ) {

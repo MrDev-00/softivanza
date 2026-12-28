@@ -1,16 +1,27 @@
 import React, { useState } from 'react';
-import { Check, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown, Mail } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { COMPARISON_ROWS, PRICING_PLANS } from '../data/catalog';
+import {
+  buildContactMailto,
+  COMPARISON_ROWS,
+  CONTACT_EMAIL,
+  formatPKR,
+  MANUAL_PAYMENT_NOTICE,
+  PRICING_PLANS,
+} from '../data/catalog';
 
 const PRICING_FAQS = [
   {
     q: 'Are paid plans billed right now?',
-    a: 'No. Pro and Business plans are marked Coming soon until online billing is enabled. Everyone can start on Starter for $0.',
+    a: `No. Pro and Business plans are marked Coming soon until automated billing is enabled. Everyone can start on Starter for Rs 0. For manual arrangements or questions, contact ${CONTACT_EMAIL}.`,
+  },
+  {
+    q: 'How do buyers pay for paid listings or custom builds?',
+    a: MANUAL_PAYMENT_NOTICE,
   },
   {
     q: 'Can I list free software on Starter?',
-    a: 'Yes. Once your Firebase backend is connected, signed-in creators can publish free or paid software listings on Starter.',
+    a: 'Yes. Once your Firebase backend is connected, signed-in creators can publish free (Rs 0) or paid PKR software listings on Starter.',
   },
 ];
 
@@ -23,10 +34,14 @@ export const PricingView: React.FC = () => {
     <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-2xl text-center">
         <h1 className="text-3xl font-bold tracking-tight text-white sm:text-5xl">
-          Simple, transparent pricing
+          Simple, transparent PKR pricing
         </h1>
         <p className="mt-3 text-base text-slate-400">
-          Starter is free during early access. Paid plans will launch once billing goes live.
+          Starter is free (Rs 0) during early access. Paid plans will launch once automated billing goes live — reach out at{' '}
+          <a href={buildContactMailto('SOFTIVANZA Pricing Inquiry')} className="text-[#B8AAFF] underline">
+            {CONTACT_EMAIL}
+          </a>{' '}
+          for custom inquiries.
         </p>
 
         <div className="mt-8 inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#121622] p-1">
@@ -73,7 +88,7 @@ export const PricingView: React.FC = () => {
 
               <div className="mt-6 flex items-baseline gap-1">
                 <span className="font-display text-4xl font-bold text-white tabular-nums">
-                  ${price}
+                  {formatPKR(price)}
                 </span>
                 <span className="text-sm text-slate-400">/mo</span>
               </div>
@@ -105,7 +120,22 @@ export const PricingView: React.FC = () => {
         })}
       </div>
 
-      <div className="mt-16 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#151925]">
+      {/* Contact & Manual Payment Help */}
+      <div className="surface-card mt-10 flex flex-col items-start justify-between gap-4 rounded-2xl p-6 sm:flex-row sm:items-center">
+        <div>
+          <h3 className="text-sm font-semibold text-white">Manual payments &amp; support</h3>
+          <p className="mt-1 text-xs text-slate-400">{MANUAL_PAYMENT_NOTICE}</p>
+        </div>
+        <a
+          href={buildContactMailto('SOFTIVANZA Payment & Plan Inquiry')}
+          className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-white/[0.12] bg-[#0D1019] px-4 py-2 text-xs font-semibold text-[#B8AAFF] hover:text-white"
+        >
+          <Mail className="h-3.5 w-3.5" />
+          {CONTACT_EMAIL}
+        </a>
+      </div>
+
+      <div className="mt-14 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#151925]">
         <div className="border-b border-white/[0.07] px-6 py-4">
           <h3 className="text-base font-semibold text-white">Plan comparison</h3>
         </div>

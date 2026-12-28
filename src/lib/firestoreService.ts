@@ -16,7 +16,7 @@ import {
   where,
 } from 'firebase/firestore';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
-import { CustomRequest, Order, Product, UserProfile, UserRole } from '../types';
+import { CustomRequest, Order, Product, RequestMessage, RequestStatus, UserProfile, UserRole } from '../types';
 import { OperationType, db, handleFirestoreError, storage } from './firebase';
 
 const LISTINGS_COLLECTION = 'listings';
@@ -284,6 +284,8 @@ export async function uploadListingCoverImage(file: File, userId: string): Promi
 // ---------------- Custom Requests ----------------
 
 function mapDocToRequest(id: string, data: Record<string, unknown>): CustomRequest {
+  const rawBuyerUnread = Number(data.unreadForBuyer ?? 0);
+  const rawSellerUnread = Number(data.unreadForSeller ?? 0);
   return {
     id,
     type: data.type === 'customize' ? 'customize' : 'new',
@@ -302,6 +304,9 @@ function mapDocToRequest(id: string, data: Record<string, unknown>): CustomReque
       ? String(data.status)
       : 'Open') as CustomRequest['status'],
     createdAt: String(data.createdAt || new Date().toISOString().slice(0, 10)),
+    unreadForBuyer: Number.isFinite(rawBuyerUnread) && rawBuyerUnread > 0 ? Math.round(rawBuyerUnread) : 0,
+    unreadForSeller: Number.isFinite(rawSellerUnread) && rawSellerUnread > 0 ? Math.round(rawSellerUnread) : 0,
+    lastMessageAt: data.lastMessageAt ? String(data.lastMessageAt) : undefined,
   };
 }
 
@@ -323,7 +328,7 @@ export function subscribeBuyerRequests(
     (snap) => {
       const items = snap.docs
         .map((d) => mapDocToRequest(d.id, d.data() as Record<string, unknown>))
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        .sort((a, b) => (b.lastMessageAt || b.createdAt).localeCompare(a.lastMessageAt || a.createdAt));
       onData(items);
     },
     (err) => {
@@ -351,7 +356,7 @@ export function subscribeSellerRequests(
     (snap) => {
       const items = snap.docs
         .map((d) => mapDocToRequest(d.id, d.data() as Record<string, unknown>))
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        .sort((a, b) => (b.lastMessageAt || b.createdAt).localeCompare(a.lastMessageAt || a.createdAt));
       onData(items);
     },
     (err) => {
@@ -381,6 +386,7 @@ export async function createCustomRequestDoc(
 ): Promise<CustomRequest> {
   if (!db) throw new Error('Backend not connected yet.');
   const today = new Date().toISOString().slice(0, 10);
+  const nowIso = new Date().toISOString();
   const payload = {
     type: input.type,
     productId: input.productId || '',
@@ -396,6 +402,9 @@ export async function createCustomRequestDoc(
     integrations: input.integrations.map((i) => sanitizeText(i, 40)).filter(Boolean).slice(0, 10),
     status: 'Open' as const,
     createdAt: today,
+    unreadForBuyer: 0,
+    unreadForSeller: input.sellerId ? 1 : 0,
+    lastMessageAt: nowIso,
   };
   try {
     const refDoc = await addDoc(collection(db, REQUESTS_COLLECTION), payload);
@@ -412,6 +421,127 @@ export async function deleteCustomRequestDoc(id: string): Promise<void> {
     await deleteDoc(doc(db, REQUESTS_COLLECTION, id));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export async function updateCustomRequestStatus(
+  requestId: string,
+  status: RequestStatus
+): Promise<void> {
+  if (!db) throw new Error('Backend not connected yet.');
+  const path = `${REQUESTS_COLLECTION}/${requestId}`;
+  try {
+    await updateDoc(doc(db, REQUESTS_COLLECTION, requestId), {
+      status,
+      unreadForBuyer: increment(1),
+      lastMessageAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+// ---------------- Request Chat Thread ----------------
+
+export function subscribeRequestMessages(
+  requestId: string,
+  onData: (messages: RequestMessage[]) => void,
+  onError?: (message: string) => void
+): Unsubscribe {
+  if (!db || !requestId) {
+    onData([]);
+    return () => {};
+  }
+  const q = query(
+    collection(db, REQUESTS_COLLECTION, requestId, 'messages'),
+    orderBy('createdAt', 'asc'),
+    limit(100)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items: RequestMessage[] = snap.docs.map((d) => {
+        const data = d.data() as Record<string, unknown>;
+        return {
+          id: d.id,
+          requestId: String(data.requestId || requestId),
+          senderId: String(data.senderId || ''),
+          senderName: String(data.senderName || 'Member'),
+          senderRole: data.senderRole === 'seller' ? 'seller' : 'buyer',
+          body: String(data.body || ''),
+          createdAt: String(data.createdAt || ''),
+        };
+      });
+      onData(items);
+    },
+    (err) => {
+      console.error('Messages listener error:', err);
+      onError?.('Unable to load replies right now.');
+      onData([]);
+    }
+  );
+}
+
+export async function sendRequestMessage(
+  requestId: string,
+  input: {
+    senderId: string;
+    senderName: string;
+    senderRole: UserRole;
+    body: string;
+  }
+): Promise<void> {
+  if (!db) throw new Error('Backend not connected yet.');
+  const nowIso = new Date().toISOString();
+  const cleanBody = sanitizeText(input.body, 2000);
+  if (!cleanBody) throw new Error('Message cannot be empty.');
+  const msgPath = `${REQUESTS_COLLECTION}/${requestId}/messages`;
+  try {
+    await addDoc(collection(db, REQUESTS_COLLECTION, requestId, 'messages'), {
+      requestId,
+      senderId: input.senderId,
+      senderName: sanitizeText(input.senderName, 80) || 'Member',
+      senderRole: input.senderRole,
+      body: cleanBody,
+      createdAt: nowIso,
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, msgPath);
+  }
+
+  const reqPath = `${REQUESTS_COLLECTION}/${requestId}`;
+  try {
+    if (input.senderRole === 'buyer') {
+      await updateDoc(doc(db, REQUESTS_COLLECTION, requestId), {
+        unreadForSeller: increment(1),
+        unreadForBuyer: 0,
+        lastMessageAt: nowIso,
+      });
+    } else {
+      await updateDoc(doc(db, REQUESTS_COLLECTION, requestId), {
+        unreadForBuyer: increment(1),
+        unreadForSeller: 0,
+        lastMessageAt: nowIso,
+      });
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, reqPath);
+  }
+}
+
+export async function markRequestThreadRead(
+  requestId: string,
+  viewerRole: UserRole
+): Promise<void> {
+  if (!db || !requestId) return;
+  const reqPath = `${REQUESTS_COLLECTION}/${requestId}`;
+  try {
+    await updateDoc(
+      doc(db, REQUESTS_COLLECTION, requestId),
+      viewerRole === 'buyer' ? { unreadForBuyer: 0 } : { unreadForSeller: 0 }
+    );
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, reqPath);
   }
 }
 

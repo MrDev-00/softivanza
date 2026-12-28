@@ -17,7 +17,12 @@ import {
 } from 'lucide-react';
 import { ProductCard } from '../components/ProductCard';
 import { useStore } from '../context/StoreContext';
-import { HERO_SHOWCASE_IMAGE, HOME_FAQS } from '../data/catalog';
+import {
+  buildContactMailto,
+  CONTACT_EMAIL,
+  HERO_SHOWCASE_IMAGE,
+  HOME_FAQS,
+} from '../data/catalog';
 
 const CATEGORY_ICONS: Record<string, React.ReactNode> = {
   AI: <Bot className="h-5 w-5" />,
@@ -336,7 +341,13 @@ export const HomeView: React.FC = () => {
                 Founding sellers wanted
               </h2>
               <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-300 sm:text-base">
-                SOFTIVANZA is building its initial catalog honestly from zero — no fabricated reviews, no fake download counts. If you build clean SaaS starters, AI tools, developer utilities, or business software, list early and help shape the platform.
+                SOFTIVANZA is building its catalog honestly from zero — no fabricated reviews, no fake download counts. Start with our free first-party wellness app Evora, list your own free or paid PKR software, or contact us directly at{' '}
+                <a
+                  href={buildContactMailto('SOFTIVANZA Founding Seller Inquiry')}
+                  className="font-medium text-[#B8AAFF] underline underline-offset-2 hover:text-white"
+                >
+                  {CONTACT_EMAIL}
+                </a>.
               </p>
             </div>
             <div className="flex flex-wrap gap-3 lg:col-span-4 lg:justify-end">

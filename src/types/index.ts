@@ -19,6 +19,7 @@ export type VisualPreset =
   | 'automation-flow'
   | 'analytics-board'
   | 'mobile-fintech'
+  | 'wellness-app'
   | 'kanban-flow'
   | 'docs-wiki'
   | 'billing-portal'
@@ -38,7 +39,8 @@ export interface Product {
   tagline: string;
   description: string;
   category: string;
-  price: number; // 0 for free
+  categoryDisplay?: string;
+  price: number; // 0 for free (PKR)
   isFree: boolean;
   platform: ('Web' | 'Desktop' | 'Mobile' | 'CLI' | 'Self-Hosted')[];
   techStack: string[];
@@ -57,6 +59,9 @@ export interface Product {
   demoUrl: string;
   customizable: boolean;
   avgCustomDays: string;
+  customizationPrice?: number;
+  aiIntegrationNote?: string;
+  isBuiltIn?: boolean;
   createdAt?: string;
 }
 
@@ -115,6 +120,19 @@ export interface CustomRequest {
   timeline: string;
   integrations: string[];
   status: RequestStatus;
+  createdAt: string;
+  unreadForBuyer?: number;
+  unreadForSeller?: number;
+  lastMessageAt?: string;
+}
+
+export interface RequestMessage {
+  id: string;
+  requestId: string;
+  senderId: string;
+  senderName: string;
+  senderRole: UserRole;
+  body: string;
   createdAt: string;
 }
 

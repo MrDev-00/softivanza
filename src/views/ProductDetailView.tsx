@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -6,14 +6,23 @@ import {
   Download,
   ExternalLink,
   Heart,
+  Mail,
   ShieldCheck,
   ShoppingBag,
+  Sparkles,
   Star,
   Wrench,
 } from 'lucide-react';
 import { ProductVisual } from '../components/ProductVisual';
 import { getLicensePrice, useStore } from '../context/StoreContext';
-import { LICENSE_OPTIONS } from '../data/catalog';
+import {
+  buildContactMailto,
+  CONTACT_EMAIL,
+  formatPKR,
+  LICENSE_OPTIONS,
+  MANUAL_PAYMENT_NOTICE,
+  PKR_BUDGET_OPTIONS,
+} from '../data/catalog';
 
 export const ProductDetailView: React.FC = () => {
   const {
@@ -36,19 +45,28 @@ export const ProductDetailView: React.FC = () => {
   const [selectedLicense, setSelectedLicense] = useState<'standard' | 'team' | 'extended'>('standard');
   const [activeSlide, setActiveSlide] = useState<number>(0);
 
-  // Customization form
+  // Customization form (PKR budgets only)
   const [customChanges, setCustomChanges] = useState('');
-  const [customBudget, setCustomBudget] = useState('$1,000 – $2,500');
+  const [customBudget, setCustomBudget] = useState(PKR_BUDGET_OPTIONS[0]);
   const [customTimeline, setCustomTimeline] = useState('1–2 weeks');
   const [customSubmitting, setCustomSubmitting] = useState(false);
   const [customSubmittedId, setCustomSubmittedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setActiveSlide(0);
+    setCustomSubmittedId(null);
+    setCustomBudget(PKR_BUDGET_OPTIONS[0]);
+  }, [selectedProductId]);
 
   if (!product) {
     return (
       <div className="mx-auto max-w-4xl px-4 py-20 text-center">
         <h2 className="text-xl font-semibold text-white">Listing not found</h2>
         <p className="mt-2 text-sm text-slate-400">
-          This listing may have been removed or has not been loaded from Firestore yet.
+          This listing may have been removed or has not been loaded from Firestore yet. Need help? Contact{' '}
+          <a href={buildContactMailto('SOFTIVANZA Listing Help')} className="text-[#B8AAFF] underline">
+            {CONTACT_EMAIL}
+          </a>.
         </p>
         <button
           type="button"
@@ -63,6 +81,31 @@ export const ProductDetailView: React.FC = () => {
 
   const isWishlisted = wishlist.includes(product.id);
   const price = getLicensePrice(product.price, selectedLicense);
+  const categoryLabel = product.categoryDisplay || product.category;
+
+  const paymentMailto = buildContactMailto(
+    `SOFTIVANZA Payment Details — ${product.name}`,
+    `Hello,\n\nI would like to request manual payment details for ${product.name}${
+      product.isFree ? ' (Free / Customization)' : ` (${selectedLicense} license: ${formatPKR(price)})`
+    }.`
+  );
+
+  const customizationMailto = buildContactMailto(
+    `Customization Inquiry — ${product.name}`,
+    `Hello,\n\nI am interested in customizing ${product.name} (${
+      product.customizationPrice ? `Customization starting at ${formatPKR(product.customizationPrice)}` : 'PKR scope'
+    }).`
+  );
+
+  const aiIntegrationMailto = buildContactMailto(
+    `${product.name} AI Integration Inquiry`,
+    `Hello,\n\nI would like pricing and details for AI integration on ${product.name}.`
+  );
+
+  const getFreeBuiltInMailto = buildContactMailto(
+    `Get ${product.name} (Free)`,
+    `Hello SOFTIVANZA team,\n\nPlease share access details for ${product.name} (Free — Rs 0).`
+  );
 
   const handlePrimaryAction = () => {
     if (product.isFree) {
@@ -76,7 +119,11 @@ export const ProductDetailView: React.FC = () => {
   const handleRequestCustomization = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isBackendConfigured) {
-      pushToast('error', 'Backend not connected yet', 'Configure Firebase in .env to submit requests.');
+      pushToast(
+        'error',
+        'Backend not connected yet',
+        `Configure Firebase in .env or email ${CONTACT_EMAIL} directly.`
+      );
       return;
     }
     if (!currentUser) {
@@ -124,7 +171,7 @@ export const ProductDetailView: React.FC = () => {
         <div className="space-y-10 lg:col-span-8">
           <div>
             <div className="flex flex-wrap items-center gap-2.5 text-xs text-slate-400">
-              <span className="font-medium text-[#B8AAFF]">{product.category}</span>
+              <span className="font-medium text-[#B8AAFF]">{categoryLabel}</span>
               <span aria-hidden="true">·</span>
               <span>Version {product.version}</span>
               <span aria-hidden="true">·</span>
@@ -208,6 +255,46 @@ export const ProductDetailView: React.FC = () => {
             </p>
           </section>
 
+          {(product.customizationPrice !== undefined || product.aiIntegrationNote) && (
+            <section className="grid gap-4 border-t border-white/[0.07] pt-8 sm:grid-cols-2">
+              {product.customizationPrice !== undefined && (
+                <div className="surface-card rounded-2xl p-5">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-emerald-300">
+                    <Wrench className="h-4 w-4" />
+                    Customization option
+                  </div>
+                  <div className="mt-2 font-mono text-xl font-bold text-white">
+                    Customization: {formatPKR(product.customizationPrice)}
+                  </div>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
+                    Request branding, custom screens, or workflow tweaks via the form below or email{' '}
+                    <a href={customizationMailto} className="text-[#B8AAFF] underline">
+                      {CONTACT_EMAIL}
+                    </a>.
+                  </p>
+                </div>
+              )}
+              {product.aiIntegrationNote && (
+                <div className="surface-card rounded-2xl p-5">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-[#B8AAFF]">
+                    <Sparkles className="h-4 w-4" />
+                    Optional Add-on
+                  </div>
+                  <div className="mt-2 text-base font-bold text-white">
+                    {product.aiIntegrationNote}
+                  </div>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
+                    Want AI meal insights or workout suggestions added?{' '}
+                    <a href={aiIntegrationMailto} className="text-[#B8AAFF] underline">
+                      Email {CONTACT_EMAIL}
+                    </a>{' '}
+                    to discuss scope and PKR pricing.
+                  </p>
+                </div>
+              )}
+            </section>
+          )}
+
           <section className="grid gap-8 border-t border-white/[0.07] pt-8 sm:grid-cols-2">
             <div>
               <h2 className="text-lg font-semibold text-white">Key features</h2>
@@ -238,7 +325,7 @@ export const ProductDetailView: React.FC = () => {
             </div>
           </section>
 
-          {/* Request Customization Form (saves to Firestore customRequests) */}
+          {/* Request Customization Form (PKR budgets) */}
           <section
             id="customize"
             className="surface-card rounded-2xl border-[#795BFF]/30 bg-gradient-to-br from-[#151925] to-[#121327] p-6 sm:p-8"
@@ -252,7 +339,10 @@ export const ProductDetailView: React.FC = () => {
                 Request Customization for {product.name}
               </h2>
               <p className="mt-1 text-sm text-slate-400">
-                Estimated turnaround listed by creator: {product.avgCustomDays}
+                Estimated turnaround: {product.avgCustomDays}
+                {product.customizationPrice !== undefined
+                  ? ` · Starting customization: ${formatPKR(product.customizationPrice)}`
+                  : ''}
               </p>
             </div>
 
@@ -262,7 +352,10 @@ export const ProductDetailView: React.FC = () => {
                   Request saved ({customSubmittedId.slice(0, 8)})
                 </div>
                 <p className="mt-1 text-xs text-slate-300">
-                  Your customization request is stored in Firestore and visible in your Dashboard.
+                  Your customization request is stored in Firestore. Reply in the thread from your Dashboard or contact{' '}
+                  <a href={customizationMailto} className="underline text-[#B8AAFF]">
+                    {CONTACT_EMAIL}
+                  </a>.
                 </p>
                 <div className="mt-4 flex flex-wrap gap-3">
                   <button
@@ -298,16 +391,17 @@ export const ProductDetailView: React.FC = () => {
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1.5 block text-xs font-medium text-slate-300">Estimated budget</label>
+                    <label className="mb-1.5 block text-xs font-medium text-slate-300">Estimated budget (PKR)</label>
                     <select
                       value={customBudget}
                       onChange={(e) => setCustomBudget(e.target.value)}
                       className="w-full rounded-xl border border-white/[0.1] bg-[#0D1019] px-3 py-2.5 text-sm text-white focus:border-[#795BFF] focus:outline-none"
                     >
-                      <option>$500 – $1,000</option>
-                      <option>$1,000 – $2,500</option>
-                      <option>$2,500 – $5,000</option>
-                      <option>$5,000+</option>
+                      {PKR_BUDGET_OPTIONS.map((b) => (
+                        <option key={b} value={b}>
+                          {b}
+                        </option>
+                      ))}
                     </select>
                   </div>
                   <div>
@@ -324,14 +418,23 @@ export const ProductDetailView: React.FC = () => {
                     </select>
                   </div>
                 </div>
-                <button
-                  type="submit"
-                  disabled={customSubmitting}
-                  className="inline-flex items-center gap-2 rounded-xl accent-gradient px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50 cursor-pointer"
-                >
-                  <Wrench className="h-4 w-4" />
-                  {customSubmitting ? 'Sending...' : currentUser ? 'Send Customization Request' : 'Sign in to Request'}
-                </button>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="submit"
+                    disabled={customSubmitting}
+                    className="inline-flex items-center gap-2 rounded-xl accent-gradient px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                  >
+                    <Wrench className="h-4 w-4" />
+                    {customSubmitting ? 'Sending...' : currentUser ? 'Send Customization Request' : 'Sign in to Request'}
+                  </button>
+                  <a
+                    href={customizationMailto}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#B8AAFF] hover:text-white"
+                  >
+                    <Mail className="h-3.5 w-3.5" />
+                    Or email {CONTACT_EMAIL}
+                  </a>
+                </div>
               </form>
             )}
           </section>
@@ -340,7 +443,10 @@ export const ProductDetailView: React.FC = () => {
           <section className="space-y-4 border-t border-white/[0.07] pt-8">
             <h2 className="text-xl font-semibold text-white">Reviews</h2>
             <div className="surface-card rounded-xl p-6 text-sm text-slate-400">
-              No reviews yet. Verified buyer reviews will appear here once checkout is live.
+              No reviews yet. Questions before requesting? Contact{' '}
+              <a href={paymentMailto} className="text-[#B8AAFF] underline">
+                {CONTACT_EMAIL}
+              </a>.
             </div>
           </section>
         </div>
@@ -353,12 +459,16 @@ export const ProductDetailView: React.FC = () => {
                 {product.isFree ? (
                   <div>
                     <div className="font-mono text-3xl font-bold text-emerald-400">FREE</div>
-                    <div className="text-xs text-slate-400">Free listing</div>
+                    <div className="text-xs text-slate-400">
+                      {product.isBuiltIn ? 'Completely free (Rs 0)' : 'Free listing (Rs 0)'}
+                    </div>
                   </div>
                 ) : (
                   <div>
-                    <div className="font-mono text-3xl font-bold text-white tabular-nums">${price}</div>
-                    <div className="text-xs text-slate-400 capitalize">{selectedLicense} license</div>
+                    <div className="font-mono text-3xl font-bold text-white tabular-nums">
+                      {formatPKR(price)}
+                    </div>
+                    <div className="text-xs text-slate-400 capitalize">{selectedLicense} license (PKR)</div>
                   </div>
                 )}
                 <button
@@ -397,7 +507,7 @@ export const ProductDetailView: React.FC = () => {
                           <div className="mt-0.5 text-[11px] leading-snug text-slate-400">{opt.description}</div>
                         </div>
                         <span className="font-mono text-sm font-semibold text-white tabular-nums shrink-0">
-                          ${tierPrice}
+                          {formatPKR(tierPrice)}
                         </span>
                       </button>
                     );
@@ -406,33 +516,49 @@ export const ProductDetailView: React.FC = () => {
               )}
 
               <div className="mt-5 space-y-2.5">
-                <button
-                  type="button"
-                  onClick={handlePrimaryAction}
-                  className={`flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold transition-all cursor-pointer ${
-                    product.isFree
-                      ? 'bg-emerald-500 text-[#090B12] hover:bg-emerald-400'
-                      : 'accent-gradient text-white shadow-[0_0_24px_rgba(121,91,255,0.3)] hover:opacity-90'
-                  }`}
-                >
-                  {product.isFree ? (
-                    <>
-                      <Download className="h-4 w-4" />
-                      Open Free Link
-                    </>
-                  ) : (
-                    <>
-                      <ShoppingBag className="h-4 w-4" />
-                      Save to Cart — ${price}
-                    </>
-                  )}
-                </button>
-
-                {!product.isFree && (
-                  <p className="text-center text-[11px] text-amber-300/90">
-                    Online checkout coming soon.
-                  </p>
+                {product.isBuiltIn ? (
+                  <a
+                    href={getFreeBuiltInMailto}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3 text-sm font-semibold text-[#090B12] transition-all hover:bg-emerald-400"
+                  >
+                    <Mail className="h-4 w-4" />
+                    Get {product.name} Free via Email
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handlePrimaryAction}
+                    className={`flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold transition-all cursor-pointer ${
+                      product.isFree
+                        ? 'bg-emerald-500 text-[#090B12] hover:bg-emerald-400'
+                        : 'accent-gradient text-white shadow-[0_0_24px_rgba(121,91,255,0.3)] hover:opacity-90'
+                    }`}
+                  >
+                    {product.isFree ? (
+                      <>
+                        <Download className="h-4 w-4" />
+                        Open Free Link
+                      </>
+                    ) : (
+                      <>
+                        <ShoppingBag className="h-4 w-4" />
+                        Save to Cart — {formatPKR(price)}
+                      </>
+                    )}
+                  </button>
                 )}
+
+                <a
+                  href={paymentMailto}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/[0.12] bg-[#0D1019] py-2.5 text-xs font-semibold text-[#B8AAFF] transition-colors hover:border-[#795BFF]/60 hover:text-white"
+                >
+                  <Mail className="h-3.5 w-3.5" />
+                  Contact seller for payment details
+                </a>
+
+                <p className="rounded-lg border border-white/[0.06] bg-[#0D1019] p-3 text-[11px] leading-relaxed text-slate-400">
+                  {MANUAL_PAYMENT_NOTICE}
+                </p>
 
                 {product.demoUrl && (
                   <a
@@ -460,11 +586,17 @@ export const ProductDetailView: React.FC = () => {
                   </span>
                   <span className="text-white">{product.avgCustomDays}</span>
                 </div>
+                {product.customizationPrice !== undefined && (
+                  <div className="flex items-center justify-between">
+                    <span>Customization</span>
+                    <span className="font-mono text-white">{formatPKR(product.customizationPrice)}</span>
+                  </div>
+                )}
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5">
-                    <ShieldCheck className="h-3.5 w-3.5 text-slate-400" /> Billing
+                    <ShieldCheck className="h-3.5 w-3.5 text-slate-400" /> Payment
                   </span>
-                  <span className="text-slate-300">Coming soon</span>
+                  <span className="text-slate-300">Manual via seller email</span>
                 </div>
               </div>
             </div>

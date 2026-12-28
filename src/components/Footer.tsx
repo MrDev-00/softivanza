@@ -1,5 +1,7 @@
 import React from 'react';
+import { Mail } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import { buildContactMailto, CONTACT_EMAIL } from '../data/catalog';
 
 export const Footer: React.FC = () => {
   const { navigate, currentUser, setAuthModalOpen } = useStore();
@@ -25,8 +27,17 @@ export const Footer: React.FC = () => {
               </span>
             </button>
             <p className="mt-3 max-w-sm text-sm leading-relaxed text-slate-400">
-              Buy ready-made software. Customize it to fit. Currently onboarding founding sellers for early access.
+              Buy &amp; sell ready-made software, explore free apps like Evora, and request custom builds in Pakistan with PKR pricing.
             </p>
+            <div className="mt-4">
+              <a
+                href={buildContactMailto('SOFTIVANZA Inquiry')}
+                className="inline-flex items-center gap-2 text-sm font-medium text-[#B8AAFF] hover:text-white transition-colors"
+              >
+                <Mail className="h-4 w-4 shrink-0" />
+                <span>{CONTACT_EMAIL}</span>
+              </a>
+            </div>
           </div>
 
           {/* Marketplace */}
@@ -39,6 +50,11 @@ export const Footer: React.FC = () => {
                 </button>
               </li>
               <li>
+                <button type="button" onClick={() => navigate('detail', { productId: 'evora' })} className="hover:text-white transition-colors cursor-pointer">
+                  Evora (Free App)
+                </button>
+              </li>
+              <li>
                 <button type="button" onClick={() => navigate('marketplace', { category: 'AI' })} className="hover:text-white transition-colors cursor-pointer">
                   AI Tools
                 </button>
@@ -48,17 +64,12 @@ export const Footer: React.FC = () => {
                   Developer Tools
                 </button>
               </li>
-              <li>
-                <button type="button" onClick={() => navigate('marketplace', { category: 'SaaS' })} className="hover:text-white transition-colors cursor-pointer">
-                  SaaS Kits
-                </button>
-              </li>
             </ul>
           </div>
 
-          {/* Platform */}
+          {/* Platform & Contact */}
           <div>
-            <h4 className="text-sm font-semibold text-white">Platform</h4>
+            <h4 className="text-sm font-semibold text-white">Platform &amp; Support</h4>
             <ul className="mt-3 space-y-2.5 text-sm text-slate-400">
               <li>
                 <button type="button" onClick={() => navigate('upload')} className="hover:text-white transition-colors cursor-pointer">
@@ -72,7 +83,7 @@ export const Footer: React.FC = () => {
               </li>
               <li>
                 <button type="button" onClick={() => navigate('pricing')} className="hover:text-white transition-colors cursor-pointer">
-                  Pricing
+                  Pricing (PKR)
                 </button>
               </li>
               <li>
@@ -84,13 +95,29 @@ export const Footer: React.FC = () => {
                   {currentUser ? 'Your Dashboard' : 'Sign in'}
                 </button>
               </li>
+              <li>
+                <a
+                  href={buildContactMailto('SOFTIVANZA Support & Payment Details')}
+                  className="hover:text-white transition-colors"
+                >
+                  Contact Support
+                </a>
+              </li>
             </ul>
           </div>
         </div>
 
         <div className="mt-12 flex flex-col items-start justify-between gap-3 border-t border-white/[0.06] pt-6 text-xs text-slate-500 sm:flex-row sm:items-center">
           <span>© 2026 SOFTIVANZA. All rights reserved.</span>
-          <span>Checkout &amp; paid billing coming soon.</span>
+          <span>
+            Manual payment &amp; order support:{' '}
+            <a
+              href={buildContactMailto('SOFTIVANZA Manual Payment Details')}
+              className="text-slate-300 underline decoration-white/20 underline-offset-2 hover:text-white"
+            >
+              {CONTACT_EMAIL}
+            </a>
+          </span>
         </div>
       </div>
     </footer>
