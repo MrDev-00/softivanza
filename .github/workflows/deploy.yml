@@ -37,6 +37,8 @@ jobs:
           VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.VITE_FIREBASE_MESSAGING_SENDER_ID }}
           VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
         run: npm run build -- --base=/softivanza/
+      - name: Fix root-relative asset paths for project subpath
+        run: grep -rl '/src/assets' dist --include='*.js' --include='*.html' | xargs -r sed -i 's|"/src/assets|"/softivanza/src/assets|g; s|(/src/assets|(/softivanza/src/assets|g'
       - name: SPA fallback
         run: cp dist/index.html dist/404.html
       - uses: actions/configure-pages@v5
