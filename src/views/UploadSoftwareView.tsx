@@ -1,9 +1,26 @@
 import React, { useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, Rocket, Upload } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  GitBranch,
+  RefreshCw,
+  Rocket,
+  Upload,
+} from 'lucide-react';
+import { ManualPaymentBox } from '../components/ManualPaymentBox';
 import { ProductVisual } from '../components/ProductVisual';
 import { useStore } from '../context/StoreContext';
-import { CONTACT_EMAIL, formatPKR } from '../data/catalog';
+import { AUTOMATIC_UPDATES_COPY, formatPKR } from '../data/catalog';
 import { isSafeHttpUrl, uploadListingCoverImage } from '../lib/firestoreService';
+import {
+  GitHubReleaseCheckResult,
+  checkGitHubLatestRelease,
+  formatVersionDisplay,
+  isValidGitHubRepoUrl,
+  isValidVersionString,
+  parseGitHubRepoUrl,
+} from '../lib/githubUpdates';
 import { VisualPreset } from '../types';
 
 const STEPS = ['Basic info', 'Technical', 'Pricing', 'Visual', 'Review'];
@@ -42,6 +59,9 @@ export const UploadSoftwareView: React.FC = () => {
   const [description, setDescription] = useState('');
 
   const [version, setVersion] = useState('1.0.0');
+  const [githubRepoUrl, setGithubRepoUrl] = useState('');
+  const [checkingRepo, setCheckingRepo] = useState(false);
+  const [repoCheckResult, setRepoCheckResult] = useState<GitHubReleaseCheckResult | null>(null);
   const [techInput, setTechInput] = useState('');
   const [featuresInput, setFeaturesInput] = useState('');
   const [demoUrl, setDemoUrl] = useState('');
@@ -79,14 +99,47 @@ export const UploadSoftwareView: React.FC = () => {
     }
   };
 
+  const handleCheckUpdates = async () => {
+    if (!githubRepoUrl.trim() || !isValidGitHubRepoUrl(githubRepoUrl)) {
+      pushToast('error', 'Invalid GitHub URL', 'Enter a public https://github.com/owner/repo URL.');
+      return;
+    }
+    if (!isValidVersionString(version)) {
+      pushToast('error', 'Invalid version', 'Enter a version like 1.0.0 or v1.0.0.');
+      return;
+    }
+    setCheckingRepo(true);
+    try {
+      const res = await checkGitHubLatestRelease(githubRepoUrl, version);
+      setRepoCheckResult(res);
+      if (res.ok) {
+        pushToast(res.updateAvailable ? 'info' : 'success', 'GitHub Release check', res.message);
+      } else {
+        pushToast('error', 'GitHub Release check', res.message);
+      }
+    } finally {
+      setCheckingRepo(false);
+    }
+  };
+
   const validateStep = (): boolean => {
     if (step === 0 && (name.trim().length < 2 || tagline.trim().length < 4 || description.trim().length < 10)) {
       pushToast('error', 'Complete basic info', 'Enter a name, tagline, and description (10+ characters).');
       return false;
     }
-    if (step === 1 && demoUrl.trim() && !isSafeHttpUrl(demoUrl)) {
-      pushToast('error', 'Invalid link', 'Demo/download URL must start with https:// or http://.');
-      return false;
+    if (step === 1) {
+      if (!isValidVersionString(version)) {
+        pushToast('error', 'Invalid version', 'Enter a valid version like 1.0.0 or v1.0.0.');
+        return false;
+      }
+      if (githubRepoUrl.trim() && !isValidGitHubRepoUrl(githubRepoUrl)) {
+        pushToast('error', 'Invalid GitHub URL', 'GitHub repository URL must look like https://github.com/owner/repo.');
+        return false;
+      }
+      if (demoUrl.trim() && !isSafeHttpUrl(demoUrl)) {
+        pushToast('error', 'Invalid link', 'Demo/download URL must start with https:// or http://.');
+        return false;
+      }
     }
     if (step === 2 && pricingType === 'paid' && (Number(price) <= 0 || Number.isNaN(Number(price)))) {
       pushToast('error', 'Enter a valid price', 'Switch to Free or enter a positive PKR amount.');
@@ -118,6 +171,15 @@ export const UploadSoftwareView: React.FC = () => {
       pushToast('error', 'Complete required fields');
       return;
     }
+    if (!isValidVersionString(version) || !isValidGitHubRepoUrl(githubRepoUrl)) {
+      setStep(1);
+      pushToast('error', 'Check Technical step', 'Verify your version and GitHub repository URL.');
+      return;
+    }
+
+    const parsedRepo = githubRepoUrl.trim() ? parseGitHubRepoUrl(githubRepoUrl) : null;
+    const cleanVersion = version.trim() || '1.0.0';
+
     setPublishing(true);
     try {
       const created = await addProduct({
@@ -136,7 +198,15 @@ export const UploadSoftwareView: React.FC = () => {
           .split('\n')
           .map((f) => f.trim())
           .filter(Boolean),
-        version: version.trim() || '1.0.0',
+        version: cleanVersion,
+        currentVersion: cleanVersion,
+        githubRepoUrl: parsedRepo?.normalizedUrl,
+        latestVersion: repoCheckResult?.ok ? repoCheckResult.latestVersion : undefined,
+        updateAvailable: repoCheckResult?.ok ? Boolean(repoCheckResult.updateAvailable) : false,
+        lastUpdateCheckAt: repoCheckResult?.checkedAt,
+        latestReleaseUrl: repoCheckResult?.ok ? repoCheckResult.latestReleaseUrl : undefined,
+        latestReleaseNotes: repoCheckResult?.ok ? repoCheckResult.latestReleaseNotes : undefined,
+        latestReleaseDate: repoCheckResult?.ok ? repoCheckResult.latestReleaseDate : undefined,
         coverImage: coverUrl.trim() || undefined,
         visualPreset,
         demoUrl: demoUrl.trim() || undefined,
@@ -249,15 +319,76 @@ export const UploadSoftwareView: React.FC = () => {
 
           {step === 1 && (
             <div className="space-y-4">
-              <h2 className="text-lg font-semibold text-white">Technical details</h2>
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-slate-300">Release version</label>
-                <input
-                  value={version}
-                  onChange={(e) => setVersion(e.target.value)}
-                  className="w-full rounded-xl border border-white/[0.09] bg-[#0D1019] px-3.5 py-2.5 font-mono text-sm text-white focus:border-[#795BFF] focus:outline-none"
-                />
+              <h2 className="text-lg font-semibold text-white">Technical details &amp; GitHub updates</h2>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-slate-300">
+                    Current version *
+                  </label>
+                  <input
+                    value={version}
+                    onChange={(e) => {
+                      setVersion(e.target.value);
+                      setRepoCheckResult(null);
+                    }}
+                    placeholder="1.0.0 or v1.0.0"
+                    className="w-full rounded-xl border border-white/[0.09] bg-[#0D1019] px-3.5 py-2.5 font-mono text-sm text-white focus:border-[#795BFF] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-slate-300">
+                    GitHub repository URL (optional)
+                  </label>
+                  <input
+                    value={githubRepoUrl}
+                    onChange={(e) => {
+                      setGithubRepoUrl(e.target.value);
+                      setRepoCheckResult(null);
+                    }}
+                    placeholder="https://github.com/owner/repo"
+                    className="w-full rounded-xl border border-white/[0.09] bg-[#0D1019] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-[#795BFF] focus:outline-none"
+                  />
+                </div>
               </div>
+
+              {/* Automatic update check box */}
+              <div className="rounded-xl border border-white/[0.08] bg-[#0D1019] p-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-white">
+                    <GitBranch className="h-3.5 w-3.5 text-[#9B87FF]" />
+                    <span>{AUTOMATIC_UPDATES_COPY.title}</span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!githubRepoUrl.trim() || checkingRepo}
+                    onClick={handleCheckUpdates}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.12] bg-[#151925] px-3 py-1.5 text-xs font-semibold text-white hover:border-[#795BFF]/60 disabled:opacity-40 cursor-pointer"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${checkingRepo ? 'animate-spin' : ''}`} />
+                    {checkingRepo ? 'Checking…' : 'Check for updates'}
+                  </button>
+                </div>
+                <p className="text-[11px] leading-relaxed text-slate-400">
+                  Link a public GitHub repo with Releases so SOFTIVANZA can check for newer version tags and show update prompts. Users are advised to back up data and settings before updating.
+                </p>
+                {repoCheckResult && (
+                  <div
+                    className={`rounded-lg border px-3 py-2 text-xs ${
+                      repoCheckResult.ok
+                        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
+                        : 'border-amber-500/30 bg-amber-500/10 text-amber-200'
+                    }`}
+                  >
+                    <div className="font-medium">{repoCheckResult.message}</div>
+                    {repoCheckResult.ok && repoCheckResult.latestReleaseDate && (
+                      <div className="mt-0.5 text-[11px] opacity-85">
+                        Latest release: {formatVersionDisplay(repoCheckResult.latestVersion)} ({repoCheckResult.latestReleaseDate})
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-300">Platforms</label>
                 <div className="flex flex-wrap gap-2">
@@ -335,18 +466,22 @@ export const UploadSoftwareView: React.FC = () => {
               </div>
 
               {pricingType === 'paid' && (
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-slate-300">Standard license price (PKR / Rs)</label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={price}
-                    onChange={(e) => setPrice(e.target.value)}
-                    className="w-full rounded-xl border border-white/[0.09] bg-[#0D1019] px-3.5 py-2.5 font-mono text-sm text-white focus:border-[#795BFF] focus:outline-none"
+                <div className="space-y-3">
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-slate-300">Standard license price (PKR / Rs)</label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={price}
+                      onChange={(e) => setPrice(e.target.value)}
+                      className="w-full rounded-xl border border-white/[0.09] bg-[#0D1019] px-3.5 py-2.5 font-mono text-sm text-white focus:border-[#795BFF] focus:outline-none"
+                    />
+                  </div>
+                  <ManualPaymentBox
+                    compact
+                    title="How buyers pay for paid listings"
+                    showMailButton={false}
                   />
-                  <p className="mt-1.5 text-xs text-slate-400">
-                    Payments are handled manually by the seller (buyers contact {CONTACT_EMAIL} or reply via custom request threads).
-                  </p>
                 </div>
               )}
 
@@ -440,8 +575,14 @@ export const UploadSoftwareView: React.FC = () => {
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-400">Version</span>
-                  <span className="font-mono text-white">v{version}</span>
+                  <span className="text-slate-400">Current version</span>
+                  <span className="font-mono text-white">{formatVersionDisplay(version)}</span>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <span className="text-slate-400 shrink-0">GitHub repo</span>
+                  <span className="font-mono text-xs text-slate-200 truncate">
+                    {githubRepoUrl.trim() ? parseGitHubRepoUrl(githubRepoUrl)?.normalizedUrl || githubRepoUrl : 'Not linked'}
+                  </span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-400">Platforms</span>
@@ -519,7 +660,7 @@ export const UploadSoftwareView: React.FC = () => {
                   <span className={`font-mono text-base font-semibold ${pricingType === 'free' ? 'text-emerald-400' : 'text-white'}`}>
                     {pricingType === 'free' ? 'FREE (Rs 0)' : formatPKR(Number(price || 0))}
                   </span>
-                  <span className="font-mono text-xs text-slate-500">v{version || '1.0.0'}</span>
+                  <span className="font-mono text-xs text-slate-500">{formatVersionDisplay(version || '1.0.0')}</span>
                 </div>
               </div>
             </div>

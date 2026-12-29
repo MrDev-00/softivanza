@@ -1,22 +1,22 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ChevronDown,
   Heart,
-  Mail,
   MessageSquare,
   Settings,
   ShoppingBag,
   Trash2,
   Wrench,
 } from 'lucide-react';
+import { ManualPaymentBox } from '../components/ManualPaymentBox';
 import { ProductCard } from '../components/ProductCard';
 import { RequestThreadPanel } from '../components/RequestThreadPanel';
+import { UpdatePromptBanner } from '../components/UpdatePromptBanner';
 import { useStore } from '../context/StoreContext';
 import {
   buildContactMailto,
   CONTACT_EMAIL,
   formatPKR,
-  MANUAL_PAYMENT_NOTICE,
 } from '../data/catalog';
 import { UserRole } from '../types';
 
@@ -36,6 +36,8 @@ export const BuyerDashboard: React.FC = () => {
     navigate,
     setAuthModalOpen,
     pushToast,
+    checkListingForUpdates,
+    isListingUpdateDismissed,
   } = useStore();
 
   const [tab, setTab] = useState<BuyerTab>('requests');
@@ -50,6 +52,39 @@ export const BuyerDashboard: React.FC = () => {
     setCompany(currentUser?.company || '');
     setRole(currentUser?.role || 'buyer');
   }, [currentUser]);
+
+  const wishlistProducts = useMemo(
+    () => products.filter((p) => wishlist.includes(p.id)),
+    [products, wishlist]
+  );
+
+  // Tracked products: wishlisted or linked to buyer's custom requests
+  const trackedProducts = useMemo(() => {
+    const reqProdIds = new Set(
+      buyerRequests.map((r) => r.productId).filter((id): id is string => Boolean(id))
+    );
+    return products.filter(
+      (p) => p.githubRepoUrl && (wishlist.includes(p.id) || reqProdIds.has(p.id))
+    );
+  }, [products, wishlist, buyerRequests]);
+
+  // Auto-check GitHub releases (throttled every 6 hours) for buyer's tracked listings
+  useEffect(() => {
+    if (!currentUser || trackedProducts.length === 0) return;
+    trackedProducts.forEach((p) => {
+      checkListingForUpdates(p, false).catch(() => {
+        // Non-fatal
+      });
+    });
+  }, [currentUser?.uid, trackedProducts, checkListingForUpdates]);
+
+  const pendingUpdates = useMemo(
+    () =>
+      trackedProducts.filter(
+        (p) => p.updateAvailable && !isListingUpdateDismissed(p)
+      ),
+    [trackedProducts, isListingUpdateDismissed]
+  );
 
   if (!currentUser) {
     return (
@@ -69,7 +104,6 @@ export const BuyerDashboard: React.FC = () => {
     );
   }
 
-  const wishlistProducts = products.filter((p) => wishlist.includes(p.id));
   const unreadLabel = buyerUnreadCount > 99 ? '99+' : String(buyerUnreadCount);
 
   const tabs: {
@@ -144,6 +178,29 @@ export const BuyerDashboard: React.FC = () => {
           </div>
         ))}
       </div>
+
+      {/* Software Updates for Tracked / Wishlisted Listings */}
+      {pendingUpdates.length > 0 && (
+        <div className="mt-6 space-y-3">
+          {pendingUpdates.map((prod) => (
+            <div key={prod.id}>
+              <div className="mb-1.5 flex items-center justify-between text-xs text-slate-300">
+                <span>
+                  New release for <strong className="text-white">{prod.name}</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => navigate('detail', { productId: prod.id })}
+                  className="text-[#B8AAFF] underline cursor-pointer"
+                >
+                  Open listing
+                </button>
+              </div>
+              <UpdatePromptBanner product={prod} />
+            </div>
+          ))}
+        </div>
+      )}
 
       <div className="mt-8 grid gap-8 lg:grid-cols-[240px_1fr]">
         <aside className="flex gap-1 overflow-x-auto pb-2 lg:flex-col lg:pb-0">
@@ -285,18 +342,17 @@ export const BuyerDashboard: React.FC = () => {
 
           {tab === 'orders' && (
             buyerOrders.length === 0 ? (
-              <div className="surface-card rounded-xl p-10 text-center">
-                <h3 className="text-sm font-semibold text-white">No orders recorded</h3>
-                <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-slate-400">
-                  {MANUAL_PAYMENT_NOTICE}
-                </p>
-                <a
-                  href={buildContactMailto('SOFTIVANZA Order Inquiry')}
-                  className="mt-4 inline-flex items-center gap-2 rounded-lg border border-white/[0.12] bg-[#0D1019] px-4 py-2 text-xs font-semibold text-[#B8AAFF] hover:text-white"
-                >
-                  <Mail className="h-3.5 w-3.5" />
-                  Contact seller for payment details
-                </a>
+              <div className="surface-card rounded-xl p-6 sm:p-8 space-y-4">
+                <div className="text-center">
+                  <h3 className="text-sm font-semibold text-white">No orders recorded</h3>
+                  <p className="mt-1 text-xs text-slate-400">
+                    Orders are arranged manually with sellers outside SOFTIVANZA.
+                  </p>
+                </div>
+                <ManualPaymentBox
+                  title="5-step manual payment flow"
+                  subject="SOFTIVANZA Order Payment Details"
+                />
               </div>
             ) : (
               <div className="surface-card overflow-hidden rounded-xl">

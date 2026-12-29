@@ -16,8 +16,18 @@ import {
   where,
 } from 'firebase/firestore';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
-import { CustomRequest, Order, Product, RequestMessage, RequestStatus, UserProfile, UserRole } from '../types';
+import {
+  CustomRequest,
+  Order,
+  Product,
+  RequestMessage,
+  RequestStatus,
+  UserProfile,
+  UserRole,
+  VersionHistoryEntry,
+} from '../types';
 import { OperationType, db, handleFirestoreError, storage } from './firebase';
+import { parseGitHubRepoUrl } from './githubUpdates';
 
 const LISTINGS_COLLECTION = 'listings';
 const USERS_COLLECTION = 'users';
@@ -39,6 +49,21 @@ export function isSafeHttpUrl(raw: string): boolean {
 
 export function sanitizeText(value: string, maxLen: number): string {
   return value.trim().slice(0, maxLen);
+}
+
+function normalizeVersionHistory(raw: unknown): VersionHistoryEntry[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))
+    .map((entry) => ({
+      version: sanitizeText(String(entry.version || ''), 40),
+      date: sanitizeText(String(entry.date || ''), 24),
+      notes: entry.notes ? sanitizeText(String(entry.notes), 600) : undefined,
+      replacedVersion: entry.replacedVersion
+        ? sanitizeText(String(entry.replacedVersion), 40)
+        : undefined,
+    }))
+    .filter((entry) => Boolean(entry.version));
 }
 
 // ---------------- Users ----------------
@@ -112,6 +137,13 @@ export async function updateUserProfileFields(
 function mapDocToProduct(id: string, data: Record<string, unknown>): Product {
   const rawPrice = Number(data.price ?? 0);
   const price = Number.isFinite(rawPrice) && rawPrice >= 0 ? Math.round(rawPrice) : 0;
+  const versionStr = String(data.version || data.currentVersion || '1.0.0');
+  const currentVersionStr = String(data.currentVersion || versionStr);
+  const parsedRepo =
+    typeof data.githubRepoUrl === 'string' && data.githubRepoUrl.trim()
+      ? parseGitHubRepoUrl(data.githubRepoUrl)
+      : null;
+
   return {
     id,
     name: String(data.name || ''),
@@ -131,7 +163,8 @@ function mapDocToProduct(id: string, data: Record<string, unknown>): Product {
     sellerId: String(data.sellerId || ''),
     sellerName: String(data.sellerName || ''),
     sellerTitle: String(data.sellerTitle || ''),
-    version: String(data.version || '1.0.0'),
+    version: versionStr,
+    currentVersion: currentVersionStr,
     lastUpdated: String(data.lastUpdated || new Date().toISOString().slice(0, 10)),
     coverImage:
       typeof data.coverImage === 'string' && isSafeHttpUrl(data.coverImage) && data.coverImage.trim()
@@ -143,6 +176,28 @@ function mapDocToProduct(id: string, data: Record<string, unknown>): Product {
       typeof data.demoUrl === 'string' && isSafeHttpUrl(data.demoUrl) ? data.demoUrl : '',
     customizable: data.customizable !== false,
     avgCustomDays: String(data.avgCustomDays || '5–10 days'),
+    updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : undefined,
+    githubRepoUrl: parsedRepo ? parsedRepo.normalizedUrl : undefined,
+    latestVersion: typeof data.latestVersion === 'string' && data.latestVersion.trim() ? data.latestVersion.trim() : undefined,
+    updateAvailable: Boolean(data.updateAvailable),
+    lastUpdateCheckAt:
+      typeof data.lastUpdateCheckAt === 'string' && data.lastUpdateCheckAt.trim()
+        ? data.lastUpdateCheckAt
+        : undefined,
+    latestReleaseUrl:
+      typeof data.latestReleaseUrl === 'string' &&
+      data.latestReleaseUrl.startsWith('https://github.com/')
+        ? data.latestReleaseUrl
+        : undefined,
+    latestReleaseNotes:
+      typeof data.latestReleaseNotes === 'string' && data.latestReleaseNotes.trim()
+        ? data.latestReleaseNotes
+        : undefined,
+    latestReleaseDate:
+      typeof data.latestReleaseDate === 'string' && data.latestReleaseDate.trim()
+        ? data.latestReleaseDate
+        : undefined,
+    versionHistory: normalizeVersionHistory(data.versionHistory),
   };
 }
 
@@ -193,6 +248,14 @@ export interface CreateListingInput {
   visualPreset: Product['visualPreset'];
   demoUrl?: string;
   avgCustomDays: string;
+  githubRepoUrl?: string;
+  currentVersion?: string;
+  latestVersion?: string;
+  updateAvailable?: boolean;
+  lastUpdateCheckAt?: string;
+  latestReleaseUrl?: string;
+  latestReleaseNotes?: string;
+  latestReleaseDate?: string;
 }
 
 export async function createListing(input: CreateListingInput): Promise<Product> {
@@ -204,8 +267,20 @@ export async function createListing(input: CreateListingInput): Promise<Product>
     throw new Error('Demo URL must start with https:// or http://.');
   }
 
+  let normalizedRepo = '';
+  if (input.githubRepoUrl && input.githubRepoUrl.trim()) {
+    const parsed = parseGitHubRepoUrl(input.githubRepoUrl);
+    if (!parsed) {
+      throw new Error('GitHub repository URL must be a valid github.com/owner/repo link.');
+    }
+    normalizedRepo = parsed.normalizedUrl;
+  }
+
   const today = new Date().toISOString().slice(0, 10);
+  const nowIso = new Date().toISOString();
   const cleanPrice = input.isFree ? 0 : Math.max(0, Math.round(Number(input.price) || 0));
+  const cleanVersion = sanitizeText(input.currentVersion || input.version, 40) || '1.0.0';
+
   const payload = {
     name: sanitizeText(input.name, 100),
     tagline: sanitizeText(input.tagline, 180),
@@ -222,14 +297,27 @@ export async function createListing(input: CreateListingInput): Promise<Product>
     sellerId: input.sellerId,
     sellerName: sanitizeText(input.sellerName, 80),
     sellerTitle: sanitizeText(input.sellerTitle, 100),
-    version: sanitizeText(input.version, 24) || '1.0.0',
+    version: cleanVersion,
+    currentVersion: cleanVersion,
     lastUpdated: today,
+    updatedAt: nowIso,
     coverImage: input.coverImage ? input.coverImage.trim().slice(0, 600) : '',
     visualPreset: input.visualPreset,
     status: 'published' as const,
     demoUrl: input.demoUrl ? input.demoUrl.trim().slice(0, 400) : '',
     customizable: true,
     avgCustomDays: sanitizeText(input.avgCustomDays, 40),
+    githubRepoUrl: normalizedRepo,
+    latestVersion: sanitizeText(input.latestVersion || '', 40),
+    updateAvailable: Boolean(normalizedRepo && input.updateAvailable),
+    lastUpdateCheckAt: sanitizeText(input.lastUpdateCheckAt || '', 40),
+    latestReleaseUrl:
+      input.latestReleaseUrl && input.latestReleaseUrl.startsWith('https://github.com/')
+        ? input.latestReleaseUrl.slice(0, 400)
+        : '',
+    latestReleaseNotes: sanitizeText(input.latestReleaseNotes || '', 2000),
+    latestReleaseDate: sanitizeText(input.latestReleaseDate || '', 24),
+    versionHistory: [] as VersionHistoryEntry[],
     createdAt: serverTimestamp(),
   };
 
@@ -239,6 +327,126 @@ export async function createListing(input: CreateListingInput): Promise<Product>
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, LISTINGS_COLLECTION);
   }
+}
+
+export interface UpdateListingInput {
+  name?: string;
+  tagline?: string;
+  price?: number;
+  isFree?: boolean;
+  demoUrl?: string;
+  githubRepoUrl?: string;
+  version?: string;
+  currentVersion?: string;
+  latestVersion?: string;
+  updateAvailable?: boolean;
+  lastUpdateCheckAt?: string;
+  latestReleaseUrl?: string;
+  latestReleaseNotes?: string;
+  latestReleaseDate?: string;
+  lastUpdated?: string;
+  versionHistory?: VersionHistoryEntry[];
+}
+
+export async function updateListingDoc(id: string, patch: UpdateListingInput): Promise<void> {
+  if (!db) throw new Error('Backend not connected yet.');
+  if (patch.demoUrl !== undefined && patch.demoUrl.trim() && !isSafeHttpUrl(patch.demoUrl)) {
+    throw new Error('Demo/download URL must start with https:// or http://.');
+  }
+  const clean: Record<string, unknown> = {
+    updatedAt: new Date().toISOString(),
+  };
+  if (patch.name !== undefined) clean.name = sanitizeText(patch.name, 100);
+  if (patch.tagline !== undefined) clean.tagline = sanitizeText(patch.tagline, 180);
+  if (patch.price !== undefined) {
+    const safePrice = Math.max(0, Math.round(Number(patch.price) || 0));
+    clean.price = safePrice;
+    clean.isFree = safePrice === 0;
+  } else if (patch.isFree !== undefined) {
+    clean.isFree = patch.isFree;
+  }
+  if (patch.demoUrl !== undefined) clean.demoUrl = patch.demoUrl.trim().slice(0, 400);
+  if (patch.githubRepoUrl !== undefined) {
+    if (!patch.githubRepoUrl.trim()) {
+      clean.githubRepoUrl = '';
+      clean.updateAvailable = false;
+      clean.latestVersion = '';
+      clean.latestReleaseUrl = '';
+      clean.latestReleaseNotes = '';
+      clean.latestReleaseDate = '';
+    } else {
+      const parsed = parseGitHubRepoUrl(patch.githubRepoUrl);
+      if (!parsed) {
+        throw new Error('GitHub repository URL must be a valid github.com/owner/repo link.');
+      }
+      clean.githubRepoUrl = parsed.normalizedUrl;
+    }
+  }
+  if (patch.currentVersion !== undefined) {
+    const ver = sanitizeText(patch.currentVersion, 40) || '1.0.0';
+    clean.currentVersion = ver;
+    clean.version = sanitizeText(patch.version || ver, 40) || ver;
+  } else if (patch.version !== undefined) {
+    const ver = sanitizeText(patch.version, 40) || '1.0.0';
+    clean.version = ver;
+    clean.currentVersion = ver;
+  }
+  if (patch.latestVersion !== undefined) clean.latestVersion = sanitizeText(patch.latestVersion, 40);
+  if (patch.updateAvailable !== undefined) clean.updateAvailable = Boolean(patch.updateAvailable);
+  if (patch.lastUpdateCheckAt !== undefined) clean.lastUpdateCheckAt = sanitizeText(patch.lastUpdateCheckAt, 40);
+  if (patch.latestReleaseUrl !== undefined) {
+    clean.latestReleaseUrl =
+      patch.latestReleaseUrl.startsWith('https://github.com/')
+        ? patch.latestReleaseUrl.slice(0, 400)
+        : '';
+  }
+  if (patch.latestReleaseNotes !== undefined) clean.latestReleaseNotes = sanitizeText(patch.latestReleaseNotes, 2000);
+  if (patch.latestReleaseDate !== undefined) clean.latestReleaseDate = sanitizeText(patch.latestReleaseDate, 24);
+  if (patch.lastUpdated !== undefined) clean.lastUpdated = sanitizeText(patch.lastUpdated, 24);
+  if (patch.versionHistory !== undefined) {
+    clean.versionHistory = patch.versionHistory.slice(0, 40).map((entry) => ({
+      version: sanitizeText(entry.version, 40),
+      date: sanitizeText(entry.date, 24),
+      notes: entry.notes ? sanitizeText(entry.notes, 600) : '',
+      replacedVersion: entry.replacedVersion ? sanitizeText(entry.replacedVersion, 40) : '',
+    }));
+  }
+
+  const path = `${LISTINGS_COLLECTION}/${id}`;
+  try {
+    await updateDoc(doc(db, LISTINGS_COLLECTION, id), clean);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function replaceListingVersionDoc(
+  product: Product,
+  newVersion: string,
+  releaseNotes?: string,
+  releaseDate?: string
+): Promise<VersionHistoryEntry[]> {
+  const today = new Date().toISOString().slice(0, 10);
+  const nowIso = new Date().toISOString();
+  const prevVer = (product.currentVersion || product.version || '1.0.0').trim();
+  const cleanNew = sanitizeText(newVersion, 40) || prevVer;
+  const entry: VersionHistoryEntry = {
+    version: cleanNew,
+    date: sanitizeText(releaseDate || today, 24),
+    notes: releaseNotes ? sanitizeText(releaseNotes, 600) : '',
+    replacedVersion: prevVer,
+  };
+  const nextHistory = [entry, ...(product.versionHistory || [])].slice(0, 40);
+  await updateListingDoc(product.id, {
+    version: cleanNew,
+    currentVersion: cleanNew,
+    latestVersion: cleanNew,
+    updateAvailable: false,
+    lastUpdated: today,
+    lastUpdateCheckAt: nowIso,
+    versionHistory: nextHistory,
+  });
+  return nextHistory;
 }
 
 export async function removeListing(id: string): Promise<void> {
@@ -476,7 +684,7 @@ export function subscribeRequestMessages(
     },
     (err) => {
       console.error('Messages listener error:', err);
-      onError?.('Unable to load replies right now.');
+      onError?.('Unable to load replies right now. Please check your connection and retry.');
       onData([]);
     }
   );

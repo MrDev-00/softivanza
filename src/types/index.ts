@@ -33,6 +33,13 @@ export interface LicenseOption {
   priceMultiplier: number;
 }
 
+export interface VersionHistoryEntry {
+  version: string;
+  date: string;
+  notes?: string;
+  replacedVersion?: string;
+}
+
 export interface Product {
   id: string;
   name: string;
@@ -63,6 +70,18 @@ export interface Product {
   aiIntegrationNote?: string;
   isBuiltIn?: boolean;
   createdAt?: string;
+  updatedAt?: string;
+
+  // App Auto-Update fields (optional)
+  githubRepoUrl?: string;
+  currentVersion?: string;
+  latestVersion?: string;
+  updateAvailable?: boolean;
+  lastUpdateCheckAt?: string;
+  latestReleaseUrl?: string;
+  latestReleaseNotes?: string;
+  latestReleaseDate?: string;
+  versionHistory?: VersionHistoryEntry[];
 }
 
 export interface UserProfile {

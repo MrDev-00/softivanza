@@ -6,10 +6,13 @@ import {
   ChevronDown,
   Code2,
   Cpu,
+  GitBranch,
   Layers,
   LayoutGrid,
+  RefreshCw,
   Rocket,
   Search,
+  ShieldCheck,
   ShoppingCart,
   Smartphone,
   Sparkles,
@@ -18,6 +21,7 @@ import {
 import { ProductCard } from '../components/ProductCard';
 import { useStore } from '../context/StoreContext';
 import {
+  AUTOMATIC_UPDATES_COPY,
   buildContactMailto,
   CONTACT_EMAIL,
   HERO_SHOWCASE_IMAGE,
@@ -315,7 +319,7 @@ export const HomeView: React.FC = () => {
                 num: '03',
                 icon: <Sparkles className="h-5 w-5 text-emerald-400" />,
                 title: 'Coordinate with creators',
-                desc: 'Track your submitted requests in your Dashboard as sellers review scope.',
+                desc: 'Reply directly in your Dashboard chat thread and arrange manual payment with the seller.',
               },
             ].map((step) => (
               <div key={step.num} className="flex flex-col border-t border-white/[0.08] pt-6">
@@ -327,6 +331,51 @@ export const HomeView: React.FC = () => {
                 <p className="mt-2 text-sm leading-relaxed text-slate-400">{step.desc}</p>
               </div>
             ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Automatic Update Checks Feature Description */}
+      <section className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+        <div className="surface-card rounded-2xl p-8 sm:p-10 lg:p-12">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="max-w-2xl">
+              <div className="text-xs font-medium text-[#B8AAFF]">GitHub Releases integration</div>
+              <h2 className="mt-1.5 text-2xl font-bold tracking-tight text-white sm:text-3xl">
+                {AUTOMATIC_UPDATES_COPY.title}
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-slate-400 sm:text-base">
+                {AUTOMATIC_UPDATES_COPY.subtitle}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('upload')}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.12] bg-[#0D1019] px-4 py-2 text-xs font-medium text-slate-200 hover:border-[#795BFF]/60 hover:text-white cursor-pointer"
+            >
+              Link a GitHub repo
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="mt-10 grid gap-8 md:grid-cols-3">
+            {AUTOMATIC_UPDATES_COPY.steps.map((item, idx) => {
+              const icons = [
+                <GitBranch key="git" className="h-5 w-5 text-[#9B87FF]" />,
+                <RefreshCw key="ref" className="h-5 w-5 text-[#9B87FF]" />,
+                <ShieldCheck key="shield" className="h-5 w-5 text-emerald-400" />,
+              ];
+              return (
+                <div key={item.title} className="flex flex-col border-t border-white/[0.08] pt-6">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-xs font-medium text-[#9B87FF]">0{idx + 1}</span>
+                    {icons[idx]}
+                  </div>
+                  <h3 className="mt-4 text-lg font-semibold text-white">{item.title}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-400">{item.description}</p>
+                </div>
+              );
+            })}
           </div>
         </div>
       </section>

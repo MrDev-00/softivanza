@@ -41,6 +41,11 @@ service cloud.firestore {
         && (!('payoutNote' in data) || isValidString(data.payoutNote, 0, 120));
     }
 
+    function isValidGitHubRepoUrl(val) {
+      return val is string && val.size() <= 300 &&
+        (val.size() == 0 || val.matches('^https?://(www\\.)?github\\.com/[a-zA-Z0-9._\\-]+/[a-zA-Z0-9._\\-]+(/.*)?$'));
+    }
+
     function isValidListing(data) {
       return data.keys().hasAll([
           'name', 'tagline', 'description', 'category', 'price', 'isFree',
@@ -53,13 +58,16 @@ service cloud.firestore {
           'platform', 'techStack', 'features', 'rating', 'reviewCount',
           'downloads', 'sellerId', 'sellerName', 'sellerTitle', 'version',
           'lastUpdated', 'coverImage', 'visualPreset', 'status', 'demoUrl',
-          'customizable', 'avgCustomDays', 'createdAt'
+          'customizable', 'avgCustomDays', 'createdAt', 'updatedAt',
+          'githubRepoUrl', 'currentVersion', 'latestVersion', 'updateAvailable',
+          'lastUpdateCheckAt', 'latestReleaseUrl', 'latestReleaseNotes',
+          'latestReleaseDate', 'versionHistory'
         ])
         && isValidString(data.name, 2, 100)
         && isValidString(data.tagline, 4, 180)
         && isValidString(data.description, 10, 4000)
         && isValidString(data.category, 1, 40)
-        && data.price is number && data.price >= 0 && data.price <= 100000
+        && data.price is number && data.price >= 0 && data.price <= 10000000
         && data.isFree is bool
         && data.platform is list && data.platform.size() >= 1 && data.platform.size() <= 5
         && data.platform[0] is string
@@ -71,14 +79,28 @@ service cloud.firestore {
         && data.sellerId == request.auth.uid
         && isValidString(data.sellerName, 1, 80)
         && isValidString(data.sellerTitle, 0, 100)
-        && isValidString(data.version, 1, 24)
+        && isValidString(data.version, 1, 40)
         && isValidString(data.lastUpdated, 4, 20)
         && (!('coverImage' in data) || isValidOptionalUrl(data.coverImage, 600))
         && (!('demoUrl' in data) || isValidOptionalUrl(data.demoUrl, 400))
         && isValidString(data.visualPreset, 1, 40)
         && data.status in ['published', 'draft']
         && data.customizable is bool
-        && isValidString(data.avgCustomDays, 1, 40);
+        && isValidString(data.avgCustomDays, 1, 40)
+        && (!('updatedAt' in data) || isValidString(data.updatedAt, 0, 40))
+        && (!('githubRepoUrl' in data) || isValidGitHubRepoUrl(data.githubRepoUrl))
+        && (!('currentVersion' in data) || isValidString(data.currentVersion, 0, 40))
+        && (!('latestVersion' in data) || isValidString(data.latestVersion, 0, 40))
+        && (!('updateAvailable' in data) || data.updateAvailable is bool)
+        && (!('lastUpdateCheckAt' in data) || isValidString(data.lastUpdateCheckAt, 0, 40))
+        && (!('latestReleaseUrl' in data) || isValidOptionalUrl(data.latestReleaseUrl, 500))
+        && (!('latestReleaseNotes' in data) || isValidString(data.latestReleaseNotes, 0, 4000))
+        && (!('latestReleaseDate' in data) || isValidString(data.latestReleaseDate, 0, 40))
+        && (!('versionHistory' in data) || (
+          data.versionHistory is list
+          && data.versionHistory.size() <= 50
+          && (data.versionHistory.size() == 0 || data.versionHistory[0] is map)
+        ));
     }
 
     function isValidCustomRequest(data) {
@@ -112,11 +134,12 @@ service cloud.firestore {
     }
 
     function isRequestParticipant(requestId) {
-      let reqDoc = get(/databases/$(database)/documents/customRequests/$(requestId));
-      return isSignedIn() && reqDoc != null && (
-        reqDoc.data.buyerId == request.auth.uid ||
-        reqDoc.data.sellerId == request.auth.uid
-      );
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/customRequests/$(requestId))
+        && (
+          get(/databases/$(database)/documents/customRequests/$(requestId)).data.buyerId == request.auth.uid ||
+          get(/databases/$(database)/documents/customRequests/$(requestId)).data.sellerId == request.auth.uid
+        );
     }
 
     function isValidRequestMessage(data, requestId) {

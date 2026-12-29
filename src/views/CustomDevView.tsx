@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { CheckCircle2, Code2, Layers, Mail, Send, Wrench } from 'lucide-react';
+import { ManualPaymentBox } from '../components/ManualPaymentBox';
 import { useStore } from '../context/StoreContext';
 import {
   buildContactMailto,
   CONTACT_EMAIL,
-  MANUAL_PAYMENT_NOTICE,
   PKR_BUDGET_OPTIONS,
 } from '../data/catalog';
 import { CustomRequest } from '../types';
@@ -95,7 +95,7 @@ export const CustomDevView: React.FC = () => {
           { num: '01', icon: <Send className="h-4 w-4 text-[#9B87FF]" />, title: 'Submit brief', desc: 'Share scope, PKR budget, timeline, and integrations.' },
           { num: '02', icon: <Wrench className="h-4 w-4 text-[#9B87FF]" />, title: 'Saved securely', desc: 'Stored in Firestore scoped to your account.' },
           { num: '03', icon: <Code2 className="h-4 w-4 text-[#9B87FF]" />, title: 'Reply in thread', desc: 'Sellers receive notifications and reply directly in Dashboard.' },
-          { num: '04', icon: <Layers className="h-4 w-4 text-emerald-400" />, title: 'Manual payment', desc: `Arrange payment directly with the seller via ${CONTACT_EMAIL}.` },
+          { num: '04', icon: <Layers className="h-4 w-4 text-emerald-400" />, title: 'Manual payment', desc: `Follow the 5-step manual flow via chat or ${CONTACT_EMAIL}.` },
         ].map((s) => (
           <div key={s.num} className="surface-card rounded-xl p-5">
             <div className="flex items-center justify-between">
@@ -298,23 +298,17 @@ export const CustomDevView: React.FC = () => {
               </div>
               <div className="flex justify-between">
                 <span>Payments</span>
-                <span className="text-slate-300">Manual via seller email</span>
+                <span className="text-slate-300">Manual (5-step flow)</span>
               </div>
             </div>
           </div>
 
           <div className="surface-card rounded-2xl p-6">
-            <h3 className="text-sm font-semibold text-white">Manual payment instructions</h3>
-            <p className="mt-2 text-xs leading-relaxed text-slate-400">
-              {MANUAL_PAYMENT_NOTICE}
-            </p>
-            <a
-              href={buildContactMailto('SOFTIVANZA Manual Payment Details')}
-              className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-white/[0.12] bg-[#0D1019] px-4 py-2 text-xs font-semibold text-[#B8AAFF] hover:text-white"
-            >
-              <Mail className="h-3.5 w-3.5" />
-              Contact {CONTACT_EMAIL}
-            </a>
+            <ManualPaymentBox
+              compact
+              title="Manual payment steps"
+              subject="SOFTIVANZA Manual Payment Details"
+            />
           </div>
         </aside>
       </div>

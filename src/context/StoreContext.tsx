@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
@@ -22,6 +22,7 @@ import {
 import {
   CreateCustomRequestInput,
   CreateListingInput,
+  UpdateListingInput,
   createCustomRequestDoc,
   createListing,
   deleteCustomRequestDoc,
@@ -29,6 +30,7 @@ import {
   markRequestThreadRead,
   recordListingDownload,
   removeListing,
+  replaceListingVersionDoc,
   sendRequestMessage,
   subscribeBuyerOrders,
   subscribeBuyerRequests,
@@ -36,9 +38,22 @@ import {
   subscribeSellerOrders,
   subscribeSellerRequests,
   updateCustomRequestStatus,
+  updateListingDoc,
   updateUserProfileFields,
   upsertUserProfile,
 } from '../lib/firestoreService';
+import {
+  CachedUpdateState,
+  GitHubReleaseCheckResult,
+  checkGitHubLatestRelease,
+  compareSemverTolerant,
+  isUpdateDismissedForVersion,
+  loadDismissedUpdates,
+  loadUpdateCache,
+  saveDismissedUpdate,
+  saveUpdateCacheEntry,
+  shouldThrottleUpdateCheck,
+} from '../lib/githubUpdates';
 import {
   CartItem,
   ConfirmState,
@@ -138,6 +153,7 @@ interface StoreContextValue {
 
   // Real Firestore mutations
   addProduct: (input: Omit<CreateListingInput, 'sellerId' | 'sellerName' | 'sellerTitle'>) => Promise<Product>;
+  updateListingDetails: (id: string, patch: UpdateListingInput) => Promise<void>;
   deleteProduct: (id: string) => Promise<void>;
   addCustomRequest: (input: Omit<CreateCustomRequestInput, 'buyerId' | 'buyerName' | 'buyerEmail'>) => Promise<CustomRequest>;
   deleteCustomRequest: (id: string) => Promise<void>;
@@ -145,6 +161,14 @@ interface StoreContextValue {
   markThreadRead: (requestId: string, viewerRole: UserRole) => Promise<void>;
   updateRequestStatus: (requestId: string, status: RequestStatus) => Promise<void>;
   downloadListing: (product: Product) => void;
+
+  // GitHub Auto-Update checks
+  checkingUpdateIds: Record<string, boolean>;
+  updateCheckResults: Record<string, GitHubReleaseCheckResult>;
+  checkListingForUpdates: (product: Product, force?: boolean) => Promise<GitHubReleaseCheckResult | null>;
+  replaceListingVersion: (product: Product) => Promise<void>;
+  dismissListingUpdate: (productId: string, latestVersion: string) => void;
+  isListingUpdateDismissed: (product: Product) => boolean;
 }
 
 const StoreContext = createContext<StoreContextValue | null>(null);
@@ -177,13 +201,48 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
 
-  // Built-in Evora listing is always included without duplicating if Firestore already has it
+  // Auto-update state (6h throttled cache + per-version dismissal)
+  const [updateCache, setUpdateCache] = useState<Record<string, CachedUpdateState>>(() => loadUpdateCache());
+  const [dismissedUpdates, setDismissedUpdates] = useState<Record<string, string>>(() => loadDismissedUpdates());
+  const [checkingUpdateIds, setCheckingUpdateIds] = useState<Record<string, boolean>>({});
+  const [updateCheckResults, setUpdateCheckResults] = useState<Record<string, GitHubReleaseCheckResult>>({});
+  const inFlightChecksRef = useRef<Set<string>>(new Set());
+
+  // Built-in Evora listing is always included without duplicating if Firestore already has it,
+  // and cached real GitHub update checks are merged onto listings that have a githubRepoUrl.
   const products = useMemo(() => {
     const hasEvora = firestoreProducts.some(
       (p) => p.id === EVORA_LISTING.id || p.name.trim().toLowerCase() === 'evora'
     );
-    return hasEvora ? firestoreProducts : [...firestoreProducts, EVORA_LISTING];
-  }, [firestoreProducts]);
+    const base = hasEvora ? firestoreProducts : [...firestoreProducts, EVORA_LISTING];
+    return base.map((p) => {
+      if (!p.githubRepoUrl) {
+        return {
+          ...p,
+          currentVersion: p.currentVersion || p.version,
+          updateAvailable: false,
+        };
+      }
+      const cached = updateCache[p.id];
+      const currentVer = p.currentVersion || p.version || '1.0.0';
+      const latestVer = cached?.latestVersion || p.latestVersion;
+      const checkedAt = cached?.checkedAt || p.lastUpdateCheckAt;
+      const releaseUrl = cached?.latestReleaseUrl || p.latestReleaseUrl;
+      const releaseNotes = cached?.latestReleaseNotes ?? p.latestReleaseNotes;
+      const releaseDate = cached?.latestReleaseDate || p.latestReleaseDate;
+      const updateAvailable = latestVer ? compareSemverTolerant(latestVer, currentVer) > 0 : false;
+      return {
+        ...p,
+        currentVersion: currentVer,
+        latestVersion: latestVer,
+        updateAvailable,
+        lastUpdateCheckAt: checkedAt,
+        latestReleaseUrl: releaseUrl,
+        latestReleaseNotes: releaseNotes,
+        latestReleaseDate: releaseDate,
+      };
+    });
+  }, [firestoreProducts, updateCache]);
 
   // Dynamic SEO-friendly document.title
   useEffect(() => {
@@ -515,8 +574,36 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       sellerName: currentUser.name || currentUser.email,
       sellerTitle: currentUser.company || '',
     });
+    if (created.githubRepoUrl && created.latestVersion) {
+      const cacheEntry: CachedUpdateState = {
+        checkedAt: created.lastUpdateCheckAt || new Date().toISOString(),
+        latestVersion: created.latestVersion,
+        updateAvailable: created.updateAvailable,
+        latestReleaseUrl: created.latestReleaseUrl,
+        latestReleaseNotes: created.latestReleaseNotes,
+        latestReleaseDate: created.latestReleaseDate,
+      };
+      saveUpdateCacheEntry(created.id, cacheEntry);
+      setUpdateCache((prev) => ({ ...prev, [created.id]: cacheEntry }));
+    }
     pushToast('success', 'Listing published', `${created.name} is now live in the Marketplace.`);
     return created;
+  };
+
+  const updateListingDetails = async (id: string, patch: UpdateListingInput) => {
+    if (!isFirebaseConfigured || !currentUser) {
+      throw new Error('Sign in with Firebase connected to edit listings.');
+    }
+    await updateListingDoc(id, patch);
+    if (patch.githubRepoUrl === '') {
+      saveUpdateCacheEntry(id, { checkedAt: new Date().toISOString(), updateAvailable: false });
+      setUpdateCache((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+    }
+    pushToast('success', 'Listing updated');
   };
 
   const deleteProduct = async (id: string) => {
@@ -562,11 +649,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (!currentUser) {
         throw new Error('Please sign in to reply.');
       }
+      if (!body.trim()) {
+        throw new Error('Message cannot be empty.');
+      }
       await sendRequestMessage(requestId, {
         senderId: currentUser.uid,
         senderName: currentUser.name || currentUser.email || 'Member',
         senderRole,
-        body,
+        body: body.trim(),
       });
     },
     [currentUser]
@@ -611,6 +701,123 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     recordListingDownload(product.id);
     window.open(product.demoUrl, '_blank', 'noopener,noreferrer');
   };
+
+  // ---------------- GitHub Auto-Update Checks ----------------
+
+  const checkListingForUpdates = useCallback(
+    async (product: Product, force = false): Promise<GitHubReleaseCheckResult | null> => {
+      if (!product.githubRepoUrl) return null;
+      if (!force && shouldThrottleUpdateCheck(product, updateCache)) {
+        return null;
+      }
+      if (inFlightChecksRef.current.has(product.id)) {
+        return null;
+      }
+      inFlightChecksRef.current.add(product.id);
+      setCheckingUpdateIds((prev) => ({ ...prev, [product.id]: true }));
+
+      try {
+        const currentVer = product.currentVersion || product.version || '1.0.0';
+        const result = await checkGitHubLatestRelease(product.githubRepoUrl, currentVer);
+
+        setUpdateCheckResults((prev) => ({ ...prev, [product.id]: result }));
+
+        const cacheEntry: CachedUpdateState = result.ok
+          ? {
+              checkedAt: result.checkedAt,
+              latestVersion: result.latestVersion,
+              updateAvailable: result.updateAvailable,
+              latestReleaseUrl: result.latestReleaseUrl,
+              latestReleaseNotes: result.latestReleaseNotes,
+              latestReleaseDate: result.latestReleaseDate,
+            }
+          : {
+              checkedAt: result.checkedAt,
+              latestVersion: product.latestVersion,
+              updateAvailable: product.updateAvailable,
+              latestReleaseUrl: product.latestReleaseUrl,
+              latestReleaseNotes: product.latestReleaseNotes,
+              latestReleaseDate: product.latestReleaseDate,
+              errorMessage: result.message,
+            };
+
+        saveUpdateCacheEntry(product.id, cacheEntry);
+        setUpdateCache((prev) => ({ ...prev, [product.id]: cacheEntry }));
+
+        // Only the listing owner can write release metadata to Firestore
+        if (
+          isFirebaseConfigured &&
+          currentUser?.uid &&
+          currentUser.uid === product.sellerId &&
+          !product.isBuiltIn &&
+          result.ok
+        ) {
+          try {
+            await updateListingDoc(product.id, {
+              latestVersion: result.latestVersion || '',
+              updateAvailable: Boolean(result.updateAvailable),
+              lastUpdateCheckAt: result.checkedAt,
+              latestReleaseUrl: result.latestReleaseUrl || '',
+              latestReleaseNotes: result.latestReleaseNotes || '',
+              latestReleaseDate: result.latestReleaseDate || '',
+            });
+          } catch {
+            // Non-fatal: cache already updated locally
+          }
+        }
+
+        return result;
+      } finally {
+        inFlightChecksRef.current.delete(product.id);
+        setCheckingUpdateIds((prev) => ({ ...prev, [product.id]: false }));
+      }
+    },
+    [currentUser?.uid, updateCache]
+  );
+
+  const replaceListingVersion = useCallback(
+    async (product: Product) => {
+      if (!isFirebaseConfigured || !currentUser || currentUser.uid !== product.sellerId) {
+        throw new Error('Only the listing owner can replace the current version.');
+      }
+      if (!product.latestVersion) {
+        throw new Error('Run an update check first to detect the latest GitHub release.');
+      }
+      await replaceListingVersionDoc(
+        product,
+        product.latestVersion,
+        product.latestReleaseNotes,
+        product.latestReleaseDate
+      );
+      const nextCache: CachedUpdateState = {
+        checkedAt: new Date().toISOString(),
+        latestVersion: product.latestVersion,
+        updateAvailable: false,
+        latestReleaseUrl: product.latestReleaseUrl,
+        latestReleaseNotes: product.latestReleaseNotes,
+        latestReleaseDate: product.latestReleaseDate,
+      };
+      saveUpdateCacheEntry(product.id, nextCache);
+      setUpdateCache((prev) => ({ ...prev, [product.id]: nextCache }));
+      pushToast(
+        'success',
+        'Previous version replaced',
+        `${product.name} is now at ${product.latestVersion}.`
+      );
+    },
+    [currentUser, pushToast]
+  );
+
+  const dismissListingUpdate = useCallback((productId: string, latestVersion: string) => {
+    const next = saveDismissedUpdate(productId, latestVersion);
+    setDismissedUpdates(next);
+  }, []);
+
+  const isListingUpdateDismissed = useCallback(
+    (product: Product) =>
+      isUpdateDismissedForVersion(dismissedUpdates, product.id, product.latestVersion),
+    [dismissedUpdates]
+  );
 
   return (
     <StoreContext.Provider
@@ -664,6 +871,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         cartSubtotal,
         toggleWishlist,
         addProduct,
+        updateListingDetails,
         deleteProduct,
         addCustomRequest,
         deleteCustomRequest,
@@ -671,6 +879,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         markThreadRead,
         updateRequestStatus,
         downloadListing,
+        checkingUpdateIds,
+        updateCheckResults,
+        checkListingForUpdates,
+        replaceListingVersion,
+        dismissListingUpdate,
+        isListingUpdateDismissed,
       }}
     >
       {children}

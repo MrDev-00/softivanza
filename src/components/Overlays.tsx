@@ -15,9 +15,10 @@ import {
   buildContactMailto,
   CONTACT_EMAIL,
   formatPKR,
-  MANUAL_PAYMENT_NOTICE,
+  MANUAL_PAYMENT_WARNING,
 } from '../data/catalog';
 import { UserRole } from '../types';
+import { ManualPaymentBox } from './ManualPaymentBox';
 import { ProductVisual } from './ProductVisual';
 
 export const ToastStack: React.FC = () => {
@@ -116,7 +117,7 @@ export const CartDrawer: React.FC = () => {
         <div className="flex items-center justify-between border-b border-white/[0.07] px-6 py-4">
           <div className="flex items-center gap-2.5">
             <ShoppingBag className="h-5 w-5 text-[#9B87FF]" />
-            <h2 className="text-base font-semibold text-white">Your Cart</h2>
+            <h2 className="text-base font-semibold text-white">Saved Cart</h2>
             <span className="font-mono text-xs text-slate-400 tabular-nums">
               ({cart.reduce((s, i) => s + i.quantity, 0)})
             </span>
@@ -235,15 +236,8 @@ export const CartDrawer: React.FC = () => {
                 {formatPKR(cartSubtotal)}
               </span>
             </div>
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
-              Contact the seller at{' '}
-              <a
-                href={buildContactMailto('SOFTIVANZA Order Payment Details')}
-                className="text-[#B8AAFF] underline underline-offset-2 hover:text-white"
-              >
-                {CONTACT_EMAIL}
-              </a>{' '}
-              for manual payment details.
+            <p className="mt-1.5 text-[11px] leading-relaxed text-amber-200/90">
+              {MANUAL_PAYMENT_WARNING}
             </p>
             <button
               type="button"
@@ -253,7 +247,7 @@ export const CartDrawer: React.FC = () => {
               }}
               className="mt-4 w-full rounded-lg accent-gradient py-2.5 text-sm font-semibold text-white hover:opacity-90 cursor-pointer"
             >
-              Contact seller for payment details
+              View Manual Payment Steps
             </button>
           </div>
         )}
@@ -284,30 +278,44 @@ export const CheckoutModal: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="surface-card w-full max-w-md rounded-2xl p-6 text-center shadow-2xl animate-fade-up">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-[#795BFF]/40 bg-[#795BFF]/15 text-[#B8AAFF]">
-          <Mail className="h-6 w-6" />
-        </div>
-        <h2 className="mt-4 text-lg font-semibold text-white">Manual Payment Instructions</h2>
-        <p className="mt-2 text-sm leading-relaxed text-slate-300">
-          {MANUAL_PAYMENT_NOTICE}
-        </p>
-        <div className="mt-4 rounded-xl border border-white/[0.08] bg-[#0D1019] p-3 text-xs text-slate-300">
-          Official contact email:{' '}
-          <a
-            href={mailtoUrl}
-            className="font-mono font-medium text-[#B8AAFF] underline underline-offset-2 hover:text-white"
+      <div className="surface-card max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl p-6 shadow-2xl animate-fade-up">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#795BFF]/40 bg-[#795BFF]/15 text-[#B8AAFF]">
+              <Mail className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-lg font-semibold text-white">Manual Payment Guide</h2>
+              <p className="text-xs text-slate-400">
+                Estimated total: <span className="font-mono text-white">{formatPKR(cartSubtotal)}</span>
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setCheckoutOpen(false)}
+            aria-label="Close modal"
+            className="rounded-lg p-1 text-slate-400 hover:bg-white/[0.06] hover:text-white cursor-pointer"
           >
-            {CONTACT_EMAIL}
-          </a>
+            <X className="h-5 w-5" />
+          </button>
         </div>
-        <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:justify-center">
+
+        <div className="mt-5">
+          <ManualPaymentBox
+            subject="SOFTIVANZA Purchase — Request Manual Payment Details"
+            body={`Hello,\n\nI would like manual payment details for:\n${summaryLines || '- Software listing'}\n\nEstimated total: ${formatPKR(cartSubtotal)}`}
+            showMailButton={false}
+          />
+        </div>
+
+        <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
           <a
             href={mailtoUrl}
-            className="inline-flex items-center justify-center gap-2 rounded-lg accent-gradient px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90"
+            className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg accent-gradient px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90"
           >
             <Mail className="h-4 w-4" />
-            Contact seller for payment details
+            Contact seller via email
           </a>
           <button
             type="button"
@@ -317,14 +325,7 @@ export const CheckoutModal: React.FC = () => {
             }}
             className="rounded-lg border border-white/[0.12] px-4 py-2.5 text-sm font-medium text-slate-200 hover:bg-white/[0.05] cursor-pointer"
           >
-            Request Custom Build
-          </button>
-          <button
-            type="button"
-            onClick={() => setCheckoutOpen(false)}
-            className="rounded-lg border border-white/[0.08] px-4 py-2.5 text-sm font-medium text-slate-400 hover:text-white cursor-pointer"
-          >
-            Close
+            Open Custom Request
           </button>
         </div>
       </div>

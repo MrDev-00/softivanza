@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Check, ChevronDown, Mail } from 'lucide-react';
+import { ManualPaymentBox } from '../components/ManualPaymentBox';
 import { useStore } from '../context/StoreContext';
 import {
   buildContactMailto,
@@ -12,8 +13,8 @@ import {
 
 const PRICING_FAQS = [
   {
-    q: 'Are paid plans billed right now?',
-    a: `No. Pro and Business plans are marked Coming soon until automated billing is enabled. Everyone can start on Starter for Rs 0. For manual arrangements or questions, contact ${CONTACT_EMAIL}.`,
+    q: 'Are online card payments supported right now?',
+    a: `No. SOFTIVANZA does not collect cards and has no online checkout. Starter is Rs 0, and optional Pro or Business tiers (as well as paid listings and custom builds) are arranged manually via ${CONTACT_EMAIL}.`,
   },
   {
     q: 'How do buyers pay for paid listings or custom builds?',
@@ -21,7 +22,7 @@ const PRICING_FAQS = [
   },
   {
     q: 'Can I list free software on Starter?',
-    a: 'Yes. Once your Firebase backend is connected, signed-in creators can publish free (Rs 0) or paid PKR software listings on Starter.',
+    a: 'Yes. Once your Firebase backend is connected, signed-in creators can publish free (Rs 0) or paid PKR software listings with GitHub release update checks on Starter.',
   },
 ];
 
@@ -37,11 +38,11 @@ export const PricingView: React.FC = () => {
           Simple, transparent PKR pricing
         </h1>
         <p className="mt-3 text-base text-slate-400">
-          Starter is free (Rs 0) during early access. Paid plans will launch once automated billing goes live — reach out at{' '}
+          Starter is free (Rs 0). Optional Pro and Business creator tiers are arranged manually via{' '}
           <a href={buildContactMailto('SOFTIVANZA Pricing Inquiry')} className="text-[#B8AAFF] underline">
             {CONTACT_EMAIL}
           </a>{' '}
-          for custom inquiries.
+          — SOFTIVANZA does not collect cards and has no online checkout.
         </p>
 
         <div className="mt-8 inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#121622] p-1">
@@ -61,7 +62,7 @@ export const PricingView: React.FC = () => {
               annual ? 'bg-[#795BFF] text-white' : 'text-slate-400 hover:text-white'
             }`}
           >
-            Annual (planned)
+            Annual (PKR)
           </button>
         </div>
       </div>
@@ -80,8 +81,8 @@ export const PricingView: React.FC = () => {
             >
               <div className="flex items-center justify-between">
                 <h2 className="text-lg font-semibold text-white">{plan.name}</h2>
-                {plan.comingSoon && (
-                  <span className="text-xs font-medium text-amber-300">Coming soon</span>
+                {plan.manualOnly && (
+                  <span className="text-xs font-medium text-[#B8AAFF]">Manual inquiry</span>
                 )}
               </div>
               <div className="mt-1 text-xs text-slate-400">{plan.audience}</div>
@@ -94,18 +95,23 @@ export const PricingView: React.FC = () => {
               </div>
               <p className="mt-3 text-sm text-slate-400">{plan.description}</p>
 
-              <button
-                type="button"
-                disabled={plan.comingSoon}
-                onClick={() => (currentUser ? navigate('upload') : setAuthModalOpen(true))}
-                className={`mt-6 w-full rounded-xl py-2.5 text-sm font-semibold transition-all ${
-                  plan.comingSoon
-                    ? 'border border-white/[0.08] bg-white/[0.03] text-slate-400 cursor-not-allowed'
-                    : 'accent-gradient text-white hover:opacity-90 cursor-pointer'
-                }`}
-              >
-                {plan.comingSoon ? 'Coming soon' : currentUser ? 'Go to Upload' : plan.cta}
-              </button>
+              {plan.manualOnly ? (
+                <a
+                  href={buildContactMailto(`SOFTIVANZA ${plan.name} Plan Inquiry (${formatPKR(price)}/mo)`)}
+                  className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-white/[0.12] bg-[#0D1019] py-2.5 text-sm font-semibold text-[#B8AAFF] hover:border-[#795BFF]/60 hover:text-white"
+                >
+                  <Mail className="h-4 w-4" />
+                  {plan.cta}
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => (currentUser ? navigate('upload') : setAuthModalOpen(true))}
+                  className="mt-6 w-full rounded-xl accent-gradient py-2.5 text-sm font-semibold text-white transition-all hover:opacity-90 cursor-pointer"
+                >
+                  {currentUser ? 'Go to Upload' : plan.cta}
+                </button>
+              )}
 
               <ul className="mt-7 space-y-3 border-t border-white/[0.07] pt-6 text-sm text-slate-300">
                 {plan.features.map((f) => (
@@ -120,19 +126,12 @@ export const PricingView: React.FC = () => {
         })}
       </div>
 
-      {/* Contact & Manual Payment Help */}
-      <div className="surface-card mt-10 flex flex-col items-start justify-between gap-4 rounded-2xl p-6 sm:flex-row sm:items-center">
-        <div>
-          <h3 className="text-sm font-semibold text-white">Manual payments &amp; support</h3>
-          <p className="mt-1 text-xs text-slate-400">{MANUAL_PAYMENT_NOTICE}</p>
-        </div>
-        <a
-          href={buildContactMailto('SOFTIVANZA Payment & Plan Inquiry')}
-          className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-white/[0.12] bg-[#0D1019] px-4 py-2 text-xs font-semibold text-[#B8AAFF] hover:text-white"
-        >
-          <Mail className="h-3.5 w-3.5" />
-          {CONTACT_EMAIL}
-        </a>
+      {/* Explicit 5-Step Manual Payment Guide & Security Warning */}
+      <div className="mt-10">
+        <ManualPaymentBox
+          title="Manual payment process (5 steps)"
+          subject="SOFTIVANZA Payment & Plan Inquiry"
+        />
       </div>
 
       <div className="mt-14 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#151925]">

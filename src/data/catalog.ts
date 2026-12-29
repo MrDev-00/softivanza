@@ -4,8 +4,38 @@ export const HERO_SHOWCASE_IMAGE = '/src/assets/images/hero_softivanza_showcase_
 
 export const CONTACT_EMAIL = 'alrayyanazam999@gmail.com';
 
+export const MANUAL_PAYMENT_STEPS: readonly string[] = [
+  'Contact the seller via chat or alrayyanazam999@gmail.com',
+  'Seller shares payment details directly',
+  'Pay manually outside SOFTIVANZA',
+  'Share payment proof in chat/email',
+  'Seller confirms and delivers',
+];
+
+export const MANUAL_PAYMENT_WARNING =
+  'Never pay account details posted publicly or by unverified third parties; SOFTIVANZA does not collect cards and has no online checkout.';
+
 export const MANUAL_PAYMENT_NOTICE =
-  'To buy or order customization, contact the seller at alrayyanazam999@gmail.com for manual payment details. Payment details are shared by the seller directly — never pay to account numbers shown elsewhere.';
+  'All paid purchases and customizations are completed manually between buyer and seller. Contact the seller via request chat or alrayyanazam999@gmail.com for payment details — SOFTIVANZA does not collect cards and has no online checkout.';
+
+export const AUTOMATIC_UPDATES_COPY = {
+  title: 'Automatic update checks',
+  subtitle: 'Sellers link their GitHub repo so SOFTIVANZA can surface new releases automatically.',
+  steps: [
+    {
+      title: 'Link a public GitHub repo',
+      description: 'Creators optionally attach a github.com/owner/repo URL and current version tag when publishing or editing a listing.',
+    },
+    {
+      title: 'Release check on GitHub',
+      description: 'SOFTIVANZA queries the public GitHub Releases API (throttled every 6 hours, or on demand) to spot newer versions.',
+    },
+    {
+      title: 'Clear update prompt & version replacement',
+      description: 'When a newer release is published, users see an update prompt linking directly to the GitHub release, and the seller can replace the previous version record once updated. Always back up your data and settings before updating.',
+    },
+  ],
+};
 
 export const PKR_BUDGET_OPTIONS: string[] = [
   'Rs 500',
@@ -64,6 +94,7 @@ export const EVORA_LISTING: Product = {
   sellerName: 'SOFTIVANZA',
   sellerTitle: 'Official First-Party Listing',
   version: '1.0.0',
+  currentVersion: '1.0.0',
   lastUpdated: '2026-12-28',
   visualPreset: 'wellness-app',
   status: 'published',
@@ -99,15 +130,15 @@ export const LICENSE_OPTIONS: LicenseOption[] = [
 export const HOME_FAQS = [
   {
     q: 'How do payments and purchases work on SOFTIVANZA?',
-    a: 'Automated online checkout is not active yet. To buy a paid listing or order customization, contact the seller at alrayyanazam999@gmail.com for manual payment details. Payment details are shared by the seller directly — never pay to account numbers shown elsewhere.',
+    a: 'SOFTIVANZA does not collect cards and has no online checkout. Follow the 5 manual steps: (1) Contact the seller via request chat or alrayyanazam999@gmail.com, (2) receive payment details directly from the seller, (3) pay manually outside SOFTIVANZA, (4) share payment proof in chat or email, and (5) the seller confirms and delivers.',
   },
   {
-    q: 'How do I become a founding seller?',
-    a: 'Create a free account with the Seller role and publish your software listing via the Upload wizard. Founding sellers are featured as the catalog grows.',
+    q: 'How do automatic update checks work?',
+    a: 'Sellers can link a public GitHub repository (github.com/owner/repo) and current version to their listing. SOFTIVANZA checks the GitHub Releases API for newer versions and displays an update prompt with release notes and a link to download, while owners can replace the previous version record once updated. Always back up data and settings before updating.',
   },
   {
     q: 'How does software customization work?',
-    a: 'Open any listing and submit a customization request with your scope, PKR budget (starting from Rs 500), and timeline — or submit a blank brief on the Custom Dev page and chat directly with the seller inside your Dashboard.',
+    a: 'Open any listing and submit a customization request with your scope, PKR budget (starting from Rs 500), and timeline — or submit a brief on the Custom Dev page and reply directly with the seller inside your Dashboard chat thread.',
   },
   {
     q: 'Is Evora really free?',
@@ -123,14 +154,14 @@ export const PRICING_PLANS = [
     monthly: 0,
     annual: 0,
     highlight: false,
-    comingSoon: false,
+    manualOnly: false,
     cta: 'Get started free',
-    description: 'Create an account, publish free or paid PKR listings, and reply to customization requests.',
+    description: 'Create an account, publish free or paid PKR listings with GitHub release update checks, and chat on custom requests.',
     features: [
-      'Browse listings & get free apps like Evora',
-      'Publish software listings (requires sign-in)',
-      'Real-time request chat threads & notifications',
-      'Direct Firebase Auth account (Google or Email)',
+      'Browse listings & get free apps like Evora (Rs 0)',
+      'Publish software listings & GitHub release tracking',
+      'Real-time request chat threads & unread badges',
+      'Manual payments arranged directly in PKR',
     ],
   },
   {
@@ -140,14 +171,14 @@ export const PRICING_PLANS = [
     monthly: 5000,
     annual: 4000,
     highlight: true,
-    comingSoon: true,
-    cta: 'Coming soon',
-    description: 'Planned seller tier once automated online checkout is enabled. Contact alrayyanazam999@gmail.com for early inquiries.',
+    manualOnly: true,
+    cta: 'Arrange manually via email',
+    description: `Optional creator tier arranged manually in PKR. Contact ${CONTACT_EMAIL} for availability and direct payment details.`,
     features: [
-      'Reduced platform fee on paid orders',
-      'Multi-tier license pricing management',
-      'Expanded listing media storage',
-      'Sales and order reporting tools',
+      'Featured catalog placement review',
+      'Multi-tier PKR license pricing options',
+      'Expanded listing media guidance',
+      'Dedicated onboarding support via email',
     ],
   },
   {
@@ -157,22 +188,22 @@ export const PRICING_PLANS = [
     monthly: 13500,
     annual: 11000,
     highlight: false,
-    comingSoon: true,
-    cta: 'Coming soon',
-    description: 'Planned tier for agencies managing larger catalogs and custom client pipelines.',
+    manualOnly: true,
+    cta: 'Arrange manually via email',
+    description: `For agencies managing multiple software builds and custom client pipelines. Arranged manually via ${CONTACT_EMAIL}.`,
     features: [
-      'Lowest planned marketplace fee',
-      'Multi-seat studio collaboration',
-      'Custom invoicing and payout schedules',
+      'Multi-listing studio support',
+      'Custom project scoping coordination',
+      'Direct email & manual invoicing coordination',
       'Priority listing review',
     ],
   },
 ];
 
 export const COMPARISON_ROWS = [
-  { label: 'Availability', starter: 'Available now', pro: 'Coming soon', business: 'Coming soon' },
+  { label: 'Availability', starter: 'Active (Rs 0)', pro: 'By manual inquiry', business: 'By manual inquiry' },
   { label: 'Account sign-in', starter: 'Google & Email', pro: 'Google & Email', business: 'Google & Email' },
-  { label: 'Listing creation', starter: 'Included', pro: 'Included', business: 'Included' },
-  { label: 'Payment handling', starter: 'Manual via seller email', pro: 'Manual / Automated soon', business: 'Manual / Automated soon' },
+  { label: 'Listing creation & GitHub updates', starter: 'Included', pro: 'Included', business: 'Included' },
+  { label: 'Payment handling', starter: 'Manual (5-step flow)', pro: 'Manual (5-step flow)', business: 'Manual (5-step flow)' },
   { label: 'Custom dev requests & chat', starter: 'Included', pro: 'Included', business: 'Included' },
 ];

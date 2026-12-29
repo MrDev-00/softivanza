@@ -2,8 +2,10 @@ import React from 'react';
 import { Download, Heart, Mail, ShoppingBag, Star } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { formatPKR } from '../data/catalog';
+import { formatVersionDisplay } from '../lib/githubUpdates';
 import { Product } from '../types';
 import { ProductVisual } from './ProductVisual';
+import { UpdatePromptBanner } from './UpdatePromptBanner';
 
 interface ProductCardProps {
   product: Product;
@@ -14,6 +16,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, layout = 'gri
   const { navigate, addToCart, toggleWishlist, wishlist, downloadListing } = useStore();
   const isWishlisted = wishlist.includes(product.id);
   const categoryLabel = product.categoryDisplay || product.category;
+  const versionDisplay = formatVersionDisplay(product.currentVersion || product.version);
 
   const handleOpen = () => navigate('detail', { productId: product.id });
 
@@ -42,6 +45,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, layout = 'gri
               <span className="text-[#B8AAFF] font-medium">{categoryLabel}</span>
               <span aria-hidden="true">·</span>
               <span>{product.sellerName}</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono text-slate-400 tabular-nums">{versionDisplay}</span>
               {product.reviewCount > 0 && (
                 <>
                   <span aria-hidden="true">·</span>
@@ -71,6 +76,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, layout = 'gri
             {product.name}
           </h3>
           <p className="line-clamp-2 text-sm text-slate-400">{product.tagline}</p>
+
+          <UpdatePromptBanner product={product} compact />
 
           {product.customizationPrice !== undefined && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-300">
@@ -167,7 +174,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, layout = 'gri
               {product.rating.toFixed(1)}
             </span>
           ) : (
-            <span className="text-[11px] text-slate-500 shrink-0">No reviews</span>
+            <span className="font-mono text-[11px] text-slate-500 tabular-nums shrink-0">
+              {versionDisplay}
+            </span>
           )}
         </div>
 
@@ -177,6 +186,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, layout = 'gri
         <p className="mt-1.5 text-sm leading-relaxed text-slate-400 line-clamp-2">
           {product.tagline}
         </p>
+
+        <UpdatePromptBanner product={product} compact />
 
         {product.customizationPrice !== undefined && (
           <div className="mt-3 space-y-1 rounded-lg border border-white/[0.06] bg-[#0D1019] px-3 py-2 text-[11px] text-slate-300">

@@ -5,24 +5,30 @@ import {
   Clock,
   Download,
   ExternalLink,
+  GitBranch,
   Heart,
+  History,
   Mail,
+  RefreshCw,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
   Star,
   Wrench,
 } from 'lucide-react';
+import { ManualPaymentBox } from '../components/ManualPaymentBox';
 import { ProductVisual } from '../components/ProductVisual';
+import { UpdatePromptBanner } from '../components/UpdatePromptBanner';
 import { getLicensePrice, useStore } from '../context/StoreContext';
 import {
+  AUTOMATIC_UPDATES_COPY,
   buildContactMailto,
   CONTACT_EMAIL,
   formatPKR,
   LICENSE_OPTIONS,
-  MANUAL_PAYMENT_NOTICE,
   PKR_BUDGET_OPTIONS,
 } from '../data/catalog';
+import { formatVersionDisplay } from '../lib/githubUpdates';
 
 export const ProductDetailView: React.FC = () => {
   const {
@@ -39,6 +45,9 @@ export const ProductDetailView: React.FC = () => {
     currentUser,
     setAuthModalOpen,
     isBackendConfigured,
+    checkListingForUpdates,
+    checkingUpdateIds,
+    updateCheckResults,
   } = useStore();
 
   const product = products.find((p) => p.id === selectedProductId);
@@ -57,6 +66,14 @@ export const ProductDetailView: React.FC = () => {
     setCustomSubmittedId(null);
     setCustomBudget(PKR_BUDGET_OPTIONS[0]);
   }, [selectedProductId]);
+
+  // Auto-check GitHub releases (throttled max once per 6 hours) when a listing has a GitHub repo
+  useEffect(() => {
+    if (!product || !product.githubRepoUrl) return;
+    checkListingForUpdates(product, false).catch(() => {
+      // Non-fatal
+    });
+  }, [product?.id, product?.githubRepoUrl, checkListingForUpdates]);
 
   if (!product) {
     return (
@@ -82,6 +99,9 @@ export const ProductDetailView: React.FC = () => {
   const isWishlisted = wishlist.includes(product.id);
   const price = getLicensePrice(product.price, selectedLicense);
   const categoryLabel = product.categoryDisplay || product.category;
+  const currentVersionLabel = formatVersionDisplay(product.currentVersion || product.version);
+  const isCheckingUpdates = Boolean(checkingUpdateIds[product.id]);
+  const lastCheckResult = updateCheckResults[product.id];
 
   const paymentMailto = buildContactMailto(
     `SOFTIVANZA Payment Details — ${product.name}`,
@@ -113,6 +133,20 @@ export const ProductDetailView: React.FC = () => {
     } else {
       addToCart(product.id, selectedLicense);
       setCartOpen(true);
+    }
+  };
+
+  const handleManualUpdateCheck = async () => {
+    const res = await checkListingForUpdates(product, true);
+    if (!res) return;
+    if (res.ok) {
+      pushToast(
+        res.updateAvailable ? 'info' : 'success',
+        res.updateAvailable ? 'Update available on GitHub' : 'Up to date',
+        res.message
+      );
+    } else {
+      pushToast('error', 'Update check notice', res.message);
     }
   };
 
@@ -173,7 +207,7 @@ export const ProductDetailView: React.FC = () => {
             <div className="flex flex-wrap items-center gap-2.5 text-xs text-slate-400">
               <span className="font-medium text-[#B8AAFF]">{categoryLabel}</span>
               <span aria-hidden="true">·</span>
-              <span>Version {product.version}</span>
+              <span className="font-mono tabular-nums">{currentVersionLabel}</span>
               <span aria-hidden="true">·</span>
               <span>Updated {product.lastUpdated}</span>
               {product.reviewCount > 0 && (
@@ -191,6 +225,9 @@ export const ProductDetailView: React.FC = () => {
             </h1>
             <p className="mt-2 text-base text-slate-400">{product.tagline}</p>
           </div>
+
+          {/* Update Prompt Banner (only shown when a real GitHub repo has a newer version and is not dismissed) */}
+          <UpdatePromptBanner product={product} />
 
           {/* Gallery */}
           <div className="space-y-3">
@@ -323,6 +360,137 @@ export const ProductDetailView: React.FC = () => {
                 Supported platforms: <span className="text-slate-200">{product.platform.join(' · ')}</span>
               </div>
             </div>
+          </section>
+
+          {/* Release Status, Version History & Automatic Update Checks Explanation */}
+          <section className="space-y-5 border-t border-white/[0.07] pt-8">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-xl font-semibold text-white">
+                  Releases &amp; {AUTOMATIC_UPDATES_COPY.title.toLowerCase()}
+                </h2>
+                <p className="mt-1 text-xs text-slate-400">
+                  {AUTOMATIC_UPDATES_COPY.subtitle}
+                </p>
+              </div>
+              {product.githubRepoUrl && (
+                <button
+                  type="button"
+                  disabled={isCheckingUpdates}
+                  onClick={handleManualUpdateCheck}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.12] bg-[#151925] px-3.5 py-2 text-xs font-semibold text-white hover:border-[#795BFF]/60 disabled:opacity-50 cursor-pointer"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${isCheckingUpdates ? 'animate-spin' : ''}`} />
+                  {isCheckingUpdates ? 'Checking GitHub…' : 'Check for updates'}
+                </button>
+              )}
+            </div>
+
+            {product.githubRepoUrl ? (
+              <div className="surface-card rounded-xl p-5 space-y-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-slate-300">
+                    <GitBranch className="h-3.5 w-3.5 text-[#9B87FF]" />
+                    Source repository:
+                  </span>
+                  <a
+                    href={product.githubRepoUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-mono text-[#B8AAFF] hover:text-white underline"
+                  >
+                    {product.githubRepoUrl.replace('https://github.com/', '')}
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-slate-400">
+                  <span>Current listing version</span>
+                  <span className="font-mono font-semibold text-white tabular-nums">
+                    {currentVersionLabel}
+                  </span>
+                </div>
+                {product.latestVersion && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-slate-400">
+                    <span>Latest detected GitHub release</span>
+                    <span className="font-mono text-slate-200 tabular-nums">
+                      {formatVersionDisplay(product.latestVersion)}
+                      {product.latestReleaseDate ? ` (${product.latestReleaseDate})` : ''}
+                    </span>
+                  </div>
+                )}
+                {product.lastUpdateCheckAt && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-slate-500">
+                    <span>Last checked</span>
+                    <span className="font-mono tabular-nums">
+                      {new Date(product.lastUpdateCheckAt).toLocaleString()}
+                    </span>
+                  </div>
+                )}
+                {lastCheckResult && (
+                  <div
+                    className={`rounded-lg border px-3 py-2 text-xs ${
+                      lastCheckResult.ok
+                        ? 'border-emerald-500/25 bg-emerald-500/[0.06] text-emerald-200'
+                        : 'border-amber-500/25 bg-amber-500/[0.06] text-amber-200'
+                    }`}
+                  >
+                    {lastCheckResult.message}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="surface-card rounded-xl p-5 text-xs leading-relaxed text-slate-400">
+                <p>
+                  No GitHub repository is linked for automated release checks on this listing yet. Current version:{' '}
+                  <span className="font-mono text-white">{currentVersionLabel}</span>.
+                </p>
+              </div>
+            )}
+
+            {/* How automatic update checks work */}
+            <div className="grid gap-3 sm:grid-cols-3">
+              {AUTOMATIC_UPDATES_COPY.steps.map((step, i) => (
+                <div
+                  key={step.title}
+                  className="rounded-xl border border-white/[0.07] bg-[#0D1019] p-4"
+                >
+                  <div className="font-mono text-[11px] text-[#9B87FF]">0{i + 1}</div>
+                  <div className="mt-1 text-xs font-semibold text-white">{step.title}</div>
+                  <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                    {step.description}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            {product.versionHistory && product.versionHistory.length > 0 && (
+              <div className="surface-card rounded-xl p-5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-white">
+                  <History className="h-3.5 w-3.5 text-[#9B87FF]" />
+                  Version history
+                </div>
+                <div className="mt-3 divide-y divide-white/[0.06]">
+                  {product.versionHistory.map((entry, idx) => (
+                    <div key={`${entry.version}-${idx}`} className="py-2.5 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono font-semibold text-white tabular-nums">
+                          {formatVersionDisplay(entry.version)}
+                          {entry.replacedVersion && (
+                            <span className="ml-2 font-normal text-slate-400">
+                              (replaced {formatVersionDisplay(entry.replacedVersion)})
+                            </span>
+                          )}
+                        </span>
+                        <span className="font-mono text-slate-500 tabular-nums">{entry.date}</span>
+                      </div>
+                      {entry.notes && (
+                        <p className="mt-1 text-slate-400 whitespace-pre-line">{entry.notes}</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </section>
 
           {/* Request Customization Form (PKR budgets) */}
@@ -515,7 +683,7 @@ export const ProductDetailView: React.FC = () => {
                 </div>
               )}
 
-              <div className="mt-5 space-y-2.5">
+              <div className="mt-5 space-y-3">
                 {product.isBuiltIn ? (
                   <a
                     href={getFreeBuiltInMailto}
@@ -548,17 +716,12 @@ export const ProductDetailView: React.FC = () => {
                   </button>
                 )}
 
-                <a
-                  href={paymentMailto}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/[0.12] bg-[#0D1019] py-2.5 text-xs font-semibold text-[#B8AAFF] transition-colors hover:border-[#795BFF]/60 hover:text-white"
-                >
-                  <Mail className="h-3.5 w-3.5" />
-                  Contact seller for payment details
-                </a>
-
-                <p className="rounded-lg border border-white/[0.06] bg-[#0D1019] p-3 text-[11px] leading-relaxed text-slate-400">
-                  {MANUAL_PAYMENT_NOTICE}
-                </p>
+                <ManualPaymentBox
+                  compact
+                  title={product.isFree ? 'For paid customization (PKR)' : 'Manual payment steps (PKR)'}
+                  subject={`SOFTIVANZA Payment Details — ${product.name}`}
+                  body={`Hello,\n\nI would like to request manual payment details for ${product.name}.`}
+                />
 
                 {product.demoUrl && (
                   <a
@@ -596,7 +759,7 @@ export const ProductDetailView: React.FC = () => {
                   <span className="inline-flex items-center gap-1.5">
                     <ShieldCheck className="h-3.5 w-3.5 text-slate-400" /> Payment
                   </span>
-                  <span className="text-slate-300">Manual via seller email</span>
+                  <span className="text-slate-300">Manual (5-step flow)</span>
                 </div>
               </div>
             </div>
